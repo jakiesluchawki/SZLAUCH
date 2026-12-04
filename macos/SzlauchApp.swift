@@ -750,6 +750,14 @@ private enum WiFiSettingsDestination {
 private struct CPUCounter {
     let active: UInt64
     let total: UInt64
+
+    func usage(since previous: CPUCounter) -> Double? {
+        guard total > previous.total, active >= previous.active else { return nil }
+        let delta = active - previous.active
+        let elapsed = total - previous.total
+        guard delta <= elapsed else { return nil }
+        return Double(delta) / Double(elapsed)
+    }
 }
 
 private enum ProcessSort: String, CaseIterable {
@@ -819,8 +827,20 @@ private enum PersonalHotspotStore {
         return normalized.isEmpty ? nil : normalized
     }
 
+    static func suggestion(wifi: WiFiState, primary: String, cost: ConnectionCost) -> String? {
+        guard cost.isMetered, wifi.connection == .connected, wifi.interfaceName == primary,
+              let name = wifi.networkName else { return nil }
+        return normalizedName(name)
+    }
+
     static func selfTestFailures() -> [String] {
         var failures: [String] = []
+        let wifi = WiFiState(connection: .connected, interfaceName: "en0", networkName: "Phone", rssi: nil)
+        if suggestion(wifi: wifi, primary: "en0", cost: .metered) != "Phone" ||
+            suggestion(wifi: wifi, primary: "en1", cost: .metered) != nil ||
+            suggestion(wifi: wifi, primary: "en0", cost: .standard) != nil {
+            failures.append("niepoprawna podpowiedź dla hotspotu")
+        }
         if normalizedName("  Mój iPhone \n") != "Mój iPhone" {
             failures.append("nazwa hotspotu nie usuwa zbędnych odstępów")
         }
@@ -979,6 +999,8 @@ private struct HotspotDayUsage: Identifiable {
 }
 
 private struct TrafficRateSample: Codable, Identifiable {
+    static let interval: TimeInterval = 5
+
     let timestamp: Date
     let download: Double
     let upload: Double
@@ -1023,7 +1045,7 @@ private enum TrafficRange: String, CaseIterable, Identifiable {
         case .hour: return 60
         case .today:
             let elapsed = date.timeIntervalSince(start(at: date))
-            return max(1, Int(ceil(elapsed / bucketDuration)))
+            return Int(elapsed / bucketDuration) + 1
         }
     }
 }
@@ -1032,6 +1054,7 @@ private struct TrafficChartSample: Identifiable {
     let timestamp: Date
     let download: Double
     let upload: Double
+    var intervalEnd: Date? = nil
 
     var id: Date { timestamp }
 }
@@ -1041,6 +1064,7 @@ private struct TrafficWindow {
     let start: Date
     let end: Date
     let totals: TrafficTotals
+    let hasPartialMinute: Bool
     let maximumDownload: Double
     let maximumUpload: Double
     let averageDownload: Double
@@ -1053,11 +1077,23 @@ private struct TrafficWindow {
         now: Date = Date()
     ) -> TrafficWindow {
         let start = range.start(at: now)
-        let matching = history.buckets.filter { $0.minute >= start && $0.minute <= now }
+        let minuteStart = Calendar.current.dateInterval(of: .minute, for: start)?.start ?? start
+        let matching = history.buckets.filter { $0.minute >= minuteStart && $0.minute <= now }
         var totals = TrafficTotals()
+        var hasPartialMinute = false
 
         for bucket in matching {
-            totals.add(download: bucket.totalDownload, upload: bucket.totalUpload)
+            if bucket.minute < start {
+                // Only minute totals are stored. Estimate the overlap and label it in the UI.
+                let fraction = 1 - start.timeIntervalSince(bucket.minute) / 60
+                totals.add(
+                    download: UInt64((Double(bucket.totalDownload) * fraction).rounded()),
+                    upload: UInt64((Double(bucket.totalUpload) * fraction).rounded())
+                )
+                hasPartialMinute = true
+            } else {
+                totals.add(download: bucket.totalDownload, upload: bucket.totalUpload)
+            }
         }
 
         let chartSamples: [TrafficChartSample]
@@ -1069,14 +1105,18 @@ private struct TrafficWindow {
             for bucket in matching where bucket.isAggregate != true {
                 let offset = max(0, bucket.minute.timeIntervalSince(start))
                 let index = min(count - 1, Int(offset / range.bucketDuration))
-                downloads[index] += Double(bucket.totalDownload) / range.bucketDuration
-                uploads[index] += Double(bucket.totalUpload) / range.bucketDuration
+                downloads[index] += Double(bucket.totalDownload)
+                uploads[index] += Double(bucket.totalUpload)
             }
             chartSamples = (0..<count).map { index in
-                TrafficChartSample(
-                    timestamp: start.addingTimeInterval(Double(index) * range.bucketDuration),
-                    download: downloads[index],
-                    upload: uploads[index]
+                let from = start.addingTimeInterval(Double(index) * range.bucketDuration)
+                let through = min(now, from.addingTimeInterval(range.bucketDuration))
+                let elapsed = max(through.timeIntervalSince(from), 1)
+                return TrafficChartSample(
+                    timestamp: from,
+                    download: downloads[index] / elapsed,
+                    upload: uploads[index] / elapsed,
+                    intervalEnd: through
                 )
             }
         } else {
@@ -1107,6 +1147,7 @@ private struct TrafficWindow {
             start: start,
             end: now,
             totals: totals,
+            hasPartialMinute: hasPartialMinute,
             maximumDownload: chartSamples.map(\.download).max() ?? 0,
             maximumUpload: chartSamples.map(\.upload).max() ?? 0,
             averageDownload: averageDownload,
@@ -1327,8 +1368,10 @@ private struct WeatherState {
         )
     }
 
-    func replacingPlace(_ updatedPlace: WeatherPlace) -> WeatherState {
-        WeatherState(
+    func resolvingDeviceName(_ updatedPlace: WeatherPlace?) -> WeatherState {
+        guard let place, let updatedPlace, place.usesDeviceLocation, updatedPlace.usesDeviceLocation,
+              place.latitude == updatedPlace.latitude, place.longitude == updatedPlace.longitude else { return self }
+        return WeatherState(
             mode: mode,
             place: updatedPlace,
             temperature: temperature,
@@ -1892,10 +1935,11 @@ private enum SystemProbe {
         let values = UnsafeBufferPointer(start: information, count: Int(informationCount))
         return (0..<Int(processorCount)).map { index in
             let offset = index * Int(CPU_STATE_MAX)
-            let user = UInt64(values[offset])
-            let system = UInt64(values[offset + 1])
-            let idle = UInt64(values[offset + 2])
-            let nice = UInt64(values[offset + 3])
+            // Mach returns unsigned tick counts through a signed integer_t buffer.
+            let user = UInt64(UInt32(bitPattern: values[offset]))
+            let system = UInt64(UInt32(bitPattern: values[offset + 1]))
+            let idle = UInt64(UInt32(bitPattern: values[offset + 2]))
+            let nice = UInt64(UInt32(bitPattern: values[offset + 3]))
             let active = user + system + nice
             return CPUCounter(active: active, total: active + idle)
         }
@@ -2060,6 +2104,10 @@ private enum RateFormatter {
         case .kilobytes:
             return number(bytesPerSecond / kilobyte)
         case .megabytes:
+            if bytesPerSecond < 10_000 {
+                return String(format: "%.4f", bytesPerSecond / megabyte)
+                    .replacingOccurrences(of: ".", with: ",")
+            }
             return megabytes(bytesPerSecond / megabyte)
         case .megabits:
             return megabytes(bytesPerSecond * 8 / megabyte)
@@ -2079,6 +2127,10 @@ private enum RateFormatter {
         }
         if detailed(1_000_000, unit: .megabits) != "8,00 Mb/s" {
             failures.append("przeliczenie megabajtów na megabity jest niepoprawne")
+        }
+        let lowScale = [0.0, 500, 1000, 1500, 2000].map { axisValue($0, unit: .megabytes) }
+        if Set(lowScale).count != lowScale.count || lowScale[1] != "0,0005" {
+            failures.append("powtórzone etykiety na osi małego transferu w MB/s")
         }
         return failures
     }
@@ -2486,6 +2538,7 @@ private enum VPNService {
     }
 
     private static func remember(_ service: Service) {
+        guard RuntimeMode.recordsMeasurements else { return }
         UserDefaults.standard.set(service.id, forKey: selectedServiceKey)
     }
 
@@ -2547,29 +2600,37 @@ private enum TrafficHistoryStore {
     }
 
     static func record(
-        download: UInt64,
-        upload: UInt64,
-        route: TrafficRoute,
+        _ routes: [TrafficRoute: TrafficTotals],
         in history: TrafficHistoryState,
-        now: Date = Date()
+        now: Date
     ) -> TrafficHistoryState {
-        var buckets = retainedBuckets(history.buckets, now: now)
-        let calendar = Calendar.current
-        let minute = calendar.dateInterval(of: .minute, for: now)?.start ?? now
-        if let index = buckets.lastIndex(where: { $0.minute == minute }) {
-            buckets[index].add(download: download, upload: upload, route: route)
-        } else {
-            var bucket = TrafficBucket(minute: minute)
-            bucket.add(download: download, upload: upload, route: route)
-            buckets.append(bucket)
-        }
-        let updated = TrafficHistoryState(buckets: buckets, hotspotReset: history.hotspotReset)
+        let updated = adding(routes, to: history, now: now)
         let defaults = UserDefaults.standard
         let savedAt = defaults.object(forKey: savedAtKey) as? Date ?? .distantPast
-        if now.timeIntervalSince(savedAt) >= saveInterval {
+        if now < savedAt || now.timeIntervalSince(savedAt) >= saveInterval {
             persist(updated, now: now)
         }
         return updated
+    }
+
+    private static func adding(
+        _ routes: [TrafficRoute: TrafficTotals],
+        to history: TrafficHistoryState,
+        now: Date
+    ) -> TrafficHistoryState {
+        let minute = Calendar.current.dateInterval(of: .minute, for: now)?.start ?? now
+        var buckets = history.buckets
+        if buckets.last?.minute != minute {
+            buckets = retainedBuckets(buckets, now: now)
+            if buckets.last?.minute != minute {
+                buckets.append(TrafficBucket(minute: minute))
+            }
+        }
+        let index = buckets.count - 1
+        for (route, totals) in routes {
+            buckets[index].add(download: totals.download, upload: totals.upload, route: route)
+        }
+        return TrafficHistoryState(buckets: buckets, hotspotReset: history.hotspotReset)
     }
 
     static func clearHotspot(in history: TrafficHistoryState, now: Date = Date()) -> TrafficHistoryState {
@@ -2579,7 +2640,7 @@ private enum TrafficHistoryStore {
     }
 
     static func persist(_ history: TrafficHistoryState, now: Date = Date()) {
-        save(retainedBuckets(history.buckets, now: now))
+        save(history.buckets)
         let defaults = UserDefaults.standard
         if let reset = history.hotspotReset, let data = try? JSONEncoder().encode(reset) {
             defaults.set(data, forKey: hotspotResetKey)
@@ -2650,6 +2711,52 @@ private enum TrafficHistoryStore {
         if window.totals.download != 61_000_000 { failures.append("okno 15 min traci ruch o północy") }
         let dayWindow = TrafficWindow.make(from: crossing, rateHistory: .initial, range: .today, now: nextDay)
         if dayWindow.maximumDownload == 0 { failures.append("prawdziwa próbka z 00:00 zniknęła z wykresu") }
+
+        let dayStart = Calendar.current.startOfDay(for: date(3))
+        var firstMinute = TrafficBucket(minute: dayStart)
+        firstMinute.add(download: 60_000_000, upload: 600_000, route: .wifi)
+        var nextQuarter = TrafficBucket(minute: dayStart.addingTimeInterval(900))
+        nextQuarter.add(download: 120_000_000, upload: 0, route: .hotspot)
+        func dailyWindow(at seconds: TimeInterval) -> TrafficWindow {
+            TrafficWindow.make(
+                from: TrafficHistoryState(buckets: [firstMinute, nextQuarter]),
+                rateHistory: .initial, range: .today, now: dayStart.addingTimeInterval(seconds)
+            )
+        }
+        let first = dailyWindow(at: 60)
+        if first.maximumDownload != 1_000_000 || first.maximumUpload != 10_000 ||
+            first.maximumDownload != first.averageDownload {
+            failures.append("pierwsza minuta jest dzielona przez cały kwadrans")
+        }
+        let boundary = dailyWindow(at: 900)
+        if boundary.chartSamples.count != 2 || boundary.chartSamples.first?.download != 60_000_000.0 / 900 {
+            failures.append("próbka z 00:15 zmienia poprzedni kwadrans")
+        }
+        let partial = dailyWindow(at: 960)
+        if partial.maximumDownload != 2_000_000 || partial.totals.download != 180_000_000 {
+            failures.append("błędna prędkość w niepełnym kwadransie")
+        }
+        let overlap = TrafficWindow.make(
+            from: TrafficHistoryState(buckets: [firstMinute, nextQuarter]),
+            rateHistory: .initial, range: .quarterHour, now: dayStart.addingTimeInterval(930)
+        )
+        if !overlap.hasPartialMinute || overlap.totals.download != 150_000_000 ||
+            overlap.totals.upload != 300_000 || first.hasPartialMinute {
+            failures.append("niepoprawna część pierwszej minuty okna")
+        }
+        let tick = adding([
+            .wifi: TrafficTotals(download: 10, upload: 1),
+            .other: TrafficTotals(download: 20, upload: 2)
+        ], to: .initial, now: dayStart.addingTimeInterval(59.9))
+        let sameMinute = adding([.wifi: TrafficTotals(download: 4, upload: 1)],
+                                to: tick, now: dayStart.addingTimeInterval(59.99))
+        let following = adding([.hotspot: TrafficTotals(download: 3, upload: 2)],
+                               to: sameMinute, now: dayStart.addingTimeInterval(60))
+        if tick.buckets.count != 1 || tick.totals().download != 30 || following.buckets.count != 2 ||
+            following.buckets.first?.wifiDownload != 14 || following.totals().upload != 6 ||
+            following.buckets.last?.hotspotDownload != 3 {
+            failures.append("próbka z wielu interfejsów zmienia sumy na granicy minuty")
+        }
         if let encoded = try? JSONEncoder().encode(cleared.hotspotReset),
            let decoded = try? JSONDecoder().decode(HotspotReset.self, from: encoded),
            decoded.download != 720_000_000 {
@@ -2737,11 +2844,16 @@ private enum TrafficRateHistoryStore {
         samples.append(TrafficRateSample(timestamp: now, download: download, upload: upload))
         let defaults = UserDefaults.standard
         let savedAt = defaults.object(forKey: savedAtKey) as? Date ?? .distantPast
-        if now.timeIntervalSince(savedAt) >= saveInterval {
-            save(samples)
-            defaults.set(now, forKey: savedAtKey)
+        let updated = TrafficRateHistoryState(samples: samples)
+        if now < savedAt || now.timeIntervalSince(savedAt) >= saveInterval {
+            persist(updated, now: now)
         }
-        return TrafficRateHistoryState(samples: samples)
+        return updated
+    }
+
+    static func persist(_ history: TrafficRateHistoryState, now: Date = Date()) {
+        save(history.samples)
+        UserDefaults.standard.set(now, forKey: savedAtKey)
     }
 
     private static func save(_ samples: [TrafficRateSample]) {
@@ -3454,7 +3566,6 @@ private final class DeviceLocationProvider: NSObject, CLLocationManagerDelegate 
 private final class PulseModel: ObservableObject {
     private static let displayWindowSamples = 5
     private static let chartWindowSamples = 30
-    private static let detailedChartSampleSeconds: TimeInterval = 5
 
     @Published private(set) var network = NetworkState.initial
     @Published private(set) var wifi = WiFiState.initial
@@ -3491,6 +3602,7 @@ private final class PulseModel: ObservableObject {
     @Published private(set) var isWorking = false
 
     private var priorCounter: InterfaceCounter?
+    private var needsNetworkMetadata = true
     private var priorCPUCounter: CPUCounter?
     private var priorCoreCounters: [CPUCounter]?
     private var recentRates: [(upload: Double, download: Double)] = []
@@ -3512,6 +3624,7 @@ private final class PulseModel: ObservableObject {
     private let pathQueue = DispatchQueue(label: "app.szlauch.macos.path")
     private let locationProvider = DeviceLocationProvider()
     private var activeGeocodingRequest: AnyObject?
+    private var resolvedDevicePlace: WeatherPlace?
     private var weatherRevision = 0
     private var pendingLocationRevision: Int?
     private var wifiAuthorizationFallback: DispatchWorkItem?
@@ -3551,7 +3664,7 @@ private final class PulseModel: ObservableObject {
         configureLocationProvider()
         monitorConnectionCost()
         refreshWiFi()
-        sampleNetwork(refreshMetadata: true)
+        sampleNetwork()
         if WeatherPlaceStore.deviceLocation() != nil || locationProvider.isAuthorized {
             useDeviceLocation()
         } else {
@@ -3606,7 +3719,7 @@ private final class PulseModel: ObservableObject {
         secondsSinceSystemRefresh = 0
         secondsSinceVPNRefresh = 0
         refreshWiFi()
-        sampleNetwork(refreshMetadata: true)
+        needsNetworkMetadata = true
         sampleSystem()
         refreshSleep()
         refreshVPN()
@@ -3794,7 +3907,7 @@ private final class PulseModel: ObservableObject {
     }
 
     func connectWiFi(_ option: WiFiNetworkOption, password: String? = nil) {
-        guard wifiConnectingName == nil else { return }
+        guard !RuntimeMode.isPreview, wifiConnectingName == nil else { return }
         if WiFiProbe.isConnected(wifi, to: option.name) {
             wifiPasswordRequest = nil
             wifiPasswordCandidate = nil
@@ -3844,11 +3957,12 @@ private final class PulseModel: ObservableObject {
 
     func setPersonalHotspotName(_ rawName: String) {
         personalHotspotName = PersonalHotspotStore.normalizedName(rawName)
-        PersonalHotspotStore.set(personalHotspotName)
+        if !RuntimeMode.isPreview { PersonalHotspotStore.set(personalHotspotName) }
         wifiConnectionError = nil
     }
 
     func connectPersonalHotspot() {
+        guard !RuntimeMode.isPreview else { return }
         guard let hotspotName = personalHotspotName, wifiConnectingName == nil else { return }
         wifiConnectingName = hotspotName
         wifiPasswordRequest = nil
@@ -3886,7 +4000,7 @@ private final class PulseModel: ObservableObject {
         wifiPasswordRequest = nil
         wifiDetailsShown = false
         refreshWiFi()
-        sampleNetwork(refreshMetadata: true)
+        needsNetworkMetadata = true
     }
 
     func refreshSleep() {
@@ -3903,7 +4017,7 @@ private final class PulseModel: ObservableObject {
     }
 
     func toggleSleep() {
-        guard !isWorking, sleep.configured else { return }
+        guard !RuntimeMode.isPreview, !isWorking, sleep.configured else { return }
         let newValue = !sleep.mode.isPreventingSleep
         isWorking = true
         banner = nil
@@ -3942,7 +4056,7 @@ private final class PulseModel: ObservableObject {
     }
 
     private func configureSleep() {
-        guard !isWorking else { return }
+        guard !RuntimeMode.isPreview, !isWorking else { return }
         isWorking = true
         banner = nil
         DispatchQueue.global(qos: .userInitiated).async {
@@ -3964,7 +4078,7 @@ private final class PulseModel: ObservableObject {
     }
 
     func removeSleepConfiguration() {
-        guard !isWorking, sleep.configured else { return }
+        guard !RuntimeMode.isPreview, !isWorking, sleep.configured else { return }
         isWorking = true
         banner = nil
         sleepPermissionPromptShown = false
@@ -3994,7 +4108,7 @@ private final class PulseModel: ObservableObject {
     }
 
     func toggleVPN() {
-        guard !isWorking, vpn.mode.isToggleable else { return }
+        guard !RuntimeMode.isPreview, !isWorking, vpn.mode.isToggleable else { return }
         let newValue = !vpn.mode.isActive
         let serviceID = vpn.serviceID
         isWorking = true
@@ -4018,19 +4132,23 @@ private final class PulseModel: ObservableObject {
     }
 
     func resetHotspotHistory() {
+        guard RuntimeMode.recordsMeasurements else { return }
         trafficHistory = TrafficHistoryStore.clearHotspot(in: trafficHistory)
     }
 
     func setRateUnit(_ unit: RateDisplayUnit) {
         guard rateUnit != unit else { return }
         rateUnit = unit
+        guard !RuntimeMode.isPreview else { return }
         UserDefaults.standard.set(unit.rawValue, forKey: RateDisplayUnit.storageKey)
     }
 
     func useDeviceLocation() {
         let revision = beginWeatherIntent(needsLocation: true)
         if let devicePlace = WeatherPlaceStore.deviceLocation() {
-            weather = .loading(source: weatherSource, place: devicePlace)
+            if weather.mode != .ready || weather.place?.usesDeviceLocation != true {
+                weather = .loading(source: weatherSource, place: devicePlace)
+            }
             fetchWeather(for: devicePlace, revision: revision)
         } else {
             weather = .loading(source: weatherSource)
@@ -4090,7 +4208,7 @@ private final class PulseModel: ObservableObject {
 
     func selectWeatherSource(_ source: WeatherSource) {
         weatherSource = source
-        WeatherSourceStore.set(source)
+        if !RuntimeMode.isPreview { WeatherSourceStore.set(source) }
         refreshWeather()
     }
 
@@ -4110,6 +4228,7 @@ private final class PulseModel: ObservableObject {
     }
 
     func toggleLaunchAtLogin() {
+        guard !RuntimeMode.isPreview else { return }
         banner = nil
         do {
             if launchAtLogin {
@@ -4136,10 +4255,10 @@ private final class PulseModel: ObservableObject {
         return values?.volumeIsReadOnly == true
     }
 
-    private func sampleNetwork(refreshMetadata: Bool = false) {
+    private func sampleNetwork() {
         guard let counter = NetworkProbe.capture(
             reusing: priorCounter,
-            refreshMetadata: refreshMetadata
+            refreshMetadata: needsNetworkMetadata
         ) else {
             network = NetworkState(
                 interfaceName: "—",
@@ -4160,6 +4279,7 @@ private final class PulseModel: ObservableObject {
             return
         }
 
+        needsNetworkMetadata = false
         var upload = 0.0
         var download = 0.0
         var uploadBytes: UInt64 = 0
@@ -4185,13 +4305,11 @@ private final class PulseModel: ObservableObject {
         }
         priorCounter = counter
         if RuntimeMode.recordsMeasurements {
-            for route in [TrafficRoute.wifi, .hotspot, .other] {
-                guard let totals = routeTotals[route], totals.total > 0 else { continue }
+            if downloadBytes > 0 || uploadBytes > 0 {
                 trafficHistory = TrafficHistoryStore.record(
-                    download: totals.download,
-                    upload: totals.upload,
-                    route: route,
-                    in: trafficHistory
+                    routeTotals,
+                    in: trafficHistory,
+                    now: counter.timestamp
                 )
             }
             recordDetailedRateSample(
@@ -4229,6 +4347,12 @@ private final class PulseModel: ObservableObject {
         uploadBytes: UInt64,
         timestamp: Date
     ) {
+        if let start = detailedRateStartedAt,
+           timestamp < start || timestamp.timeIntervalSince(start) > 2 * TrafficRateSample.interval {
+            resetDetailedRateSample()
+            detailedRateStartedAt = timestamp
+            return
+        }
         if detailedRateStartedAt == nil {
             detailedRateStartedAt = timestamp
         }
@@ -4236,7 +4360,7 @@ private final class PulseModel: ObservableObject {
         detailedRateUploadBytes += uploadBytes
         guard let startedAt = detailedRateStartedAt else { return }
         let elapsed = timestamp.timeIntervalSince(startedAt)
-        guard elapsed >= Self.detailedChartSampleSeconds else { return }
+        guard elapsed >= TrafficRateSample.interval else { return }
         trafficRateHistory = TrafficRateHistoryStore.record(
             download: Double(detailedRateDownloadBytes) / elapsed,
             upload: Double(detailedRateUploadBytes) / elapsed,
@@ -4269,21 +4393,14 @@ private final class PulseModel: ObservableObject {
                     self.wifiConnectionError = nil
                 }
                 self.wifiRefreshInProgress = false
-                self.rememberMeteredWiFiIfNeeded()
             }
         }
     }
 
-    private func rememberMeteredWiFiIfNeeded() {
-        guard personalHotspotName == nil,
-              connectionCost.isMetered,
-              wifi.connection == .connected,
-              let networkName = wifi.networkName,
-              !networkName.isEmpty else {
-            return
-        }
-        personalHotspotName = networkName
-        PersonalHotspotStore.set(networkName)
+    var hotspotNameForEditing: String {
+        personalHotspotName ?? PersonalHotspotStore.suggestion(
+            wifi: wifi, primary: network.interfaceName, cost: connectionCost
+        ) ?? ""
     }
 
     var activeTrafficRoute: TrafficRoute {
@@ -4309,19 +4426,15 @@ private final class PulseModel: ObservableObject {
     private func sampleSystem() {
         if let counters = SystemProbe.cpuCounter() {
             var cpuUsage = system.cpuUsage
-            if let prior = priorCPUCounter, counters.total > prior.total {
-                let activeDelta = counters.active - prior.active
-                let totalDelta = counters.total - prior.total
-                cpuUsage = Double(activeDelta) / Double(totalDelta)
+            if let prior = priorCPUCounter, let usage = counters.usage(since: prior) {
+                cpuUsage = usage
             }
             priorCPUCounter = counters
             var coreUsages = system.coreUsages
             if let coreCounters = SystemProbe.coreCounters() {
                 if let previous = priorCoreCounters, previous.count == coreCounters.count {
                     coreUsages = zip(previous, coreCounters).map { prior, current in
-                        guard current.total > prior.total else { return 0 }
-                        return Double(current.active - prior.active)
-                            / Double(current.total - prior.total)
+                        current.usage(since: prior) ?? 0
                     }
                 }
                 priorCoreCounters = coreCounters
@@ -4372,7 +4485,8 @@ private final class PulseModel: ObservableObject {
             }
             DispatchQueue.main.async {
                 self?.connectionCost = cost
-                self?.rememberMeteredWiFiIfNeeded()
+                self?.needsNetworkMetadata = true
+                self?.refreshWiFi()
             }
         }
         pathMonitor.start(queue: pathQueue)
@@ -4381,6 +4495,7 @@ private final class PulseModel: ObservableObject {
     func prepareForTermination() {
         if RuntimeMode.recordsMeasurements {
             TrafficHistoryStore.persist(trafficHistory)
+            TrafficRateHistoryStore.persist(trafficRateHistory)
         }
     }
 
@@ -4405,10 +4520,9 @@ private final class PulseModel: ObservableObject {
                   pendingRevision == self.weatherRevision else {
                 return
             }
-            let previousName = WeatherPlaceStore.deviceLocation()?.name ?? "Moja lokalizacja"
             let revision = self.beginWeatherIntent()
             let provisionalPlace = WeatherPlace(
-                name: previousName,
+                name: "Moja lokalizacja",
                 latitude: location.coordinate.latitude,
                 longitude: location.coordinate.longitude,
                 usesDeviceLocation: true
@@ -4426,10 +4540,11 @@ private final class PulseModel: ObservableObject {
                         longitude: location.coordinate.longitude,
                         usesDeviceLocation: true
                     )
-                    WeatherPlaceStore.setDeviceLocation(place)
-                    if self.weather.place?.usesDeviceLocation == true {
-                        self.weather = self.weather.replacingPlace(place)
+                    self.resolvedDevicePlace = place
+                    if RuntimeMode.recordsMeasurements {
+                        WeatherPlaceStore.setDeviceLocation(place)
                     }
+                    self.weather = self.weather.resolvingDeviceName(place)
                     if self.wifiDetailsShown {
                         self.scanWiFiNetworks()
                     }
@@ -4495,6 +4610,7 @@ private final class PulseModel: ObservableObject {
 
     private func beginWeatherIntent(needsLocation: Bool = false) -> Int {
         weatherRevision += 1
+        resolvedDevicePlace = nil
         lastWeatherAttempt = Date()
         airQualityLoading = false
         pendingLocationRevision = needsLocation ? weatherRevision : nil
@@ -4512,7 +4628,7 @@ private final class PulseModel: ObservableObject {
                 guard let self else { return }
                 guard revision == self.weatherRevision else { return }
                 if let state {
-                    self.weather = state
+                    self.weather = state.resolvingDeviceName(self.resolvedDevicePlace)
                     self.fetchAirQuality(for: place, revision: revision)
                     return
                 }
@@ -4537,11 +4653,11 @@ private final class PulseModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, revision == self.weatherRevision else { return }
                 guard var state else {
-                    self.setWeatherFailure(for: place, source: failedSource)
+                    self.setWeatherFailure(for: self.resolvedDevicePlace ?? place, source: failedSource)
                     return
                 }
                 state.fallbackFrom = failedSource
-                self.weather = state
+                self.weather = state.resolvingDeviceName(self.resolvedDevicePlace)
                 self.fetchAirQuality(for: place, revision: revision)
             }
         }
@@ -4620,8 +4736,9 @@ private enum RegressionTests {
         model.trafficDetailsShown = false
         model.returnFromPassiveDetailTap()
         check(!model.sleepPermissionPromptShown, "permission return is stuck")
+        let device = WeatherPlace(name: "Moja lokalizacja", latitude: 1, longitude: 2, usesDeviceLocation: true)
         var state = WeatherState(
-            mode: .ready, place: nil, temperature: 20, apparentTemperature: 20, weatherCode: 0,
+            mode: .ready, place: device, temperature: 20, apparentTemperature: 20, weatherCode: 0,
             windSpeed: 0, windGusts: 0, precipitation: nil, hours: [
                 ForecastHour(time: "12:00", date: Date().addingTimeInterval(3600), temperature: 20,
                              precipitationProbability: nil, precipitation: nil, windSpeed: 0, windGusts: 0, weatherCode: 0)
@@ -4632,8 +4749,24 @@ private enum RegressionTests {
         check(state.isStale(now: Date().addingTimeInterval(1900)), "old forecast looks fresh after wake")
         let unknown = WeatherConditionsSection(weather: state, hours: state.hours, range: .fourHours, airQuality: nil)
         check(unknown.rainValue == "--", "unknown rainfall becomes zero")
-        let freshPlace = WeatherPlace(name: "Test", latitude: 0, longitude: 0, usesDeviceLocation: true)
-        check(state.replacingPlace(freshPlace).fetchedAt == state.fetchedAt, "place renaming discards freshness")
+        let resolved = WeatherPlace(name: "Test", latitude: 1, longitude: 2, usesDeviceLocation: true)
+        let other = WeatherPlace(name: "Old", latitude: 3, longitude: 4, usesDeviceLocation: true)
+        let manual = WeatherPlace(name: "Manual", latitude: 1, longitude: 2, usesDeviceLocation: false)
+        let forecast = WeatherState.loading(source: .openMeteo, place: device)
+        let renamed = forecast.resolvingDeviceName(resolved)
+        check(renamed.place?.name == "Test", "resolved location discarded")
+        check(renamed.resolvingDeviceName(other).place?.name == "Test", "geocoder renamed another location")
+        check(WeatherState.loading(source: .icon, place: manual).resolvingDeviceName(resolved).place?.name == "Manual",
+              "geocoder renamed manual search")
+        let nameFirst = state.resolvingDeviceName(renamed.place)
+        let forecastFirst = state.resolvingDeviceName(nil).resolvingDeviceName(resolved)
+        check(nameFirst.place?.name == "Test" && forecastFirst.place?.name == "Test",
+              "geocoding order affects the final forecast name")
+        check(forecastFirst.fetchedAt == state.fetchedAt, "place renaming discards freshness")
+        let prior = CPUCounter(active: 20, total: 40)
+        check(CPUCounter(active: 25, total: 50).usage(since: prior) == 0.5, "invalid CPU ratio")
+        check(CPUCounter(active: 1, total: 50).usage(since: prior) == nil, "CPU reset underflows")
+        check(CPUCounter(active: 39, total: 50).usage(since: prior) == nil, "CPU exceeds 100%")
         return failures
     }
 }
@@ -4774,12 +4907,10 @@ private struct SzlauchPanel: View {
                 DetailHeading(title: "Transfer", subtitle: "Cały Mac", onBack: model.toggleTrafficDetails)
                 detailTransferReadouts
                 TrafficDetails(model: model)
-                compactSystemShortcut
             } else if model.systemDetailsShown {
                 DetailHeading(title: "System", subtitle: "CPU i pamięć", onBack: model.toggleSystemDetails)
                 systemMetrics
                 SystemDetails(model: model)
-                compactTransferShortcut
             } else if model.hotspotDetailsShown {
                 DetailHeading(title: "Hotspot", subtitle: "Ostatnie 7 dni", onBack: model.toggleHotspotDetails)
                 CompactHotspotRow(
@@ -4842,9 +4973,13 @@ private struct SzlauchPanel: View {
                     cycleTheme()
                 }
             Spacer()
-            Text("Odczyt co 1 s")
-                .font(.brand(size: 10, weight: .medium))
-                .foregroundStyle(Palette.muted)
+            if model.trafficDetailsShown || model.systemDetailsShown {
+                analysisShortcut
+            } else {
+                Text("Odczyt co 1 s")
+                    .font(.brand(size: 10, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+            }
             Menu {
                 Toggle(
                     "Start przy logowaniu",
@@ -4885,6 +5020,7 @@ private struct SzlauchPanel: View {
     private var appearanceGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
+                guard !RuntimeMode.isPreview else { return }
                 if intensityDragOrigin == nil {
                     intensityDragOrigin = theme.intensity
                     opacityDragOrigin = PulseTheme.clampedOpacity(selectedOpacity)
@@ -4925,6 +5061,7 @@ private struct SzlauchPanel: View {
     }
 
     private func cycleTheme() {
+        guard !RuntimeMode.isPreview else { return }
         withAnimation(PanelMotion.navigation) {
             selectedTheme = theme.cycled().storedValue
         }
@@ -4958,50 +5095,12 @@ private struct SzlauchPanel: View {
                         model.toggleWiFiDetails()
                     }
                 } label: {
-                    InlineNavigationLabel(
-                        title: model.wifiDetailsShown ? "WRÓĆ" : "SIECI",
-                        backwards: model.wifiDetailsShown
-                    )
+                    InlineNavigationLabel(title: "WRÓĆ", backwards: true)
                 }
                 .buttonStyle(InlineActionButtonStyle())
             }
 
-            if model.wifiDetailsShown {
-                WiFiNetworkPicker(model: model)
-            } else {
-                HStack {
-                    Text("TRANSFER · CAŁY MAC")
-                        .font(.brand(size: 8.5).weight(.bold))
-                        .tracking(0.55)
-                        .foregroundStyle(Palette.muted)
-                    Spacer()
-                    Text(transferSourceSubtitle)
-                        .font(.brand(size: 8.5, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Palette.muted)
-                }
-
-                if model.trafficDetailsShown {
-                    detailTransferReadouts
-                } else {
-                    Button {
-                        withAnimation(PanelMotion.navigation) {
-                            model.toggleTrafficDetails()
-                        }
-                    } label: {
-                        detailTransferReadouts
-                    }
-                    .buttonStyle(.plain)
-                    .help("Pokaż historię transferu")
-                    .accessibilityLabel(
-                        "Transfer całego Maca. Pobieranie \(RateFormatter.detailed(model.network.instantDownload, unit: model.rateUnit)), wysyłanie \(RateFormatter.detailed(model.network.instantUpload, unit: model.rateUnit))."
-                    )
-                }
-
-                if model.trafficDetailsShown {
-                    TrafficDetails(model: model)
-                        .transition(PanelMotion.surfaceTransition)
-                }
-            }
+            WiFiNetworkPicker(model: model)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -5010,7 +5109,7 @@ private struct SzlauchPanel: View {
     private var detailTransferReadouts: some View {
         HStack(spacing: 8) {
             CompactRateReadout(
-                label: "DOWNLOAD",
+                label: "Pobieranie",
                 symbol: "arrow.down",
                 value: RateFormatter.detailed(model.network.instantDownload, unit: model.rateUnit),
                 color: Palette.inbound
@@ -5019,7 +5118,7 @@ private struct SzlauchPanel: View {
                 .fill(Palette.line)
                 .frame(width: 1, height: 35)
             CompactRateReadout(
-                label: "UPLOAD",
+                label: "Wysyłanie",
                 symbol: "arrow.up",
                 value: RateFormatter.detailed(model.network.instantUpload, unit: model.rateUnit),
                 color: Palette.outbound
@@ -5148,65 +5247,38 @@ private struct SzlauchPanel: View {
         .padding(.bottom, 6)
     }
 
-    private var compactTransferShortcut: some View {
-        Button {
+    private var analysisShortcut: some View {
+        let showProcesses = model.trafficDetailsShown
+        return Button {
             withAnimation(PanelMotion.navigation) {
-                model.toggleTrafficDetails()
-            }
-        } label: {
-            HStack(spacing: 9) {
-                Text("TRANSFER")
-                    .font(.brand(size: 8.5, weight: .bold))
-                    .tracking(0.65)
-                    .foregroundStyle(Palette.muted)
-                Text("↓ \(RateFormatter.detailed(model.network.instantDownload, unit: model.rateUnit))")
-                    .foregroundStyle(Palette.inbound)
-                Text("↑ \(RateFormatter.detailed(model.network.instantUpload, unit: model.rateUnit))")
-                    .foregroundStyle(Palette.outbound)
-                Spacer(minLength: 0)
-                InlineNavigationLabel(title: "WYKRES")
-            }
-            .font(.brand(size: 9.5, weight: .bold, design: .monospaced))
-            .monospacedDigit()
-            .contentShape(Rectangle())
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity)
-            .frame(height: 34)
-        }
-        .buttonStyle(.plain)
-        .help("Otwórz szczegóły pobierania i wysyłania")
-        .accessibilityLabel(
-            "Otwórz wykres transferu. Pobieranie \(RateFormatter.detailed(model.network.instantDownload, unit: model.rateUnit)), wysyłanie \(RateFormatter.detailed(model.network.instantUpload, unit: model.rateUnit))."
-        )
-    }
-
-    private var compactSystemShortcut: some View {
-        Button {
-            withAnimation(PanelMotion.navigation) {
-                model.toggleSystemDetails()
+                if showProcesses { model.toggleSystemDetails() } else { model.toggleTrafficDetails() }
             }
         } label: {
             HStack(spacing: 10) {
-                Text("SYSTEM")
-                    .font(.brand(size: 8.5, weight: .bold))
-                    .tracking(0.65)
-                    .foregroundStyle(Palette.muted)
-                Text("CPU \(MetricFormatter.percent(model.system.cpuUsage))")
-                Text("RAM \(MetricFormatter.percent(memoryUsage))")
-                Spacer(minLength: 0)
-                InlineNavigationLabel(title: "PROCESY")
+                VStack(alignment: .trailing, spacing: 1) {
+                    if showProcesses {
+                        Text("CPU \(MetricFormatter.percent(model.system.cpuUsage))")
+                        Text("RAM \(MetricFormatter.percent(memoryUsage))")
+                    } else {
+                        Text("↓ \(RateFormatter.detailed(model.network.instantDownload, unit: model.rateUnit))")
+                            .foregroundStyle(Palette.inbound)
+                        Text("↑ \(RateFormatter.detailed(model.network.instantUpload, unit: model.rateUnit))")
+                            .foregroundStyle(Palette.outbound)
+                    }
+                }
+                .font(.brand(size: 9.5, weight: .medium))
+                .monospacedDigit()
+                .lineLimit(1)
+                .foregroundStyle(Palette.muted)
+                InlineNavigationLabel(title: showProcesses ? "PROCESY" : "WYKRES")
+                    .foregroundStyle(Palette.strong)
             }
-            .font(.brand(size: 9.5, weight: .bold, design: .monospaced))
-            .foregroundStyle(Palette.inbound)
-            .monospacedDigit()
-            .contentShape(Rectangle())
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity)
             .frame(height: 34)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Otwórz procesy CPU i RAM")
-        .accessibilityLabel("Otwórz szczegóły użycia procesora i pamięci.")
+        .help(showProcesses ? "Otwórz procesy CPU i RAM" : "Otwórz wykres transferu")
+        .accessibilityLabel(showProcesses ? "Otwórz procesy CPU i RAM" : "Otwórz wykres transferu")
     }
 
     private var compactControlsContent: some View {
@@ -5381,10 +5453,6 @@ private struct WeatherDetails: View {
                     airQuality: model.airQuality,
                     airQualityLoading: model.airQualityLoading
                 )
-            } else if model.weather.place != nil {
-                Text(model.weather.outlook)
-                    .font(.brand(size: 11))
-                    .foregroundStyle(Palette.ink)
             }
 
             HStack(spacing: 6) {
@@ -5451,7 +5519,7 @@ private struct WeatherDetails: View {
     private var rangeSelection: Binding<ForecastRange> {
         Binding(
             get: { range },
-            set: { storedRange = $0.rawValue }
+            set: { if !RuntimeMode.isPreview { storedRange = $0.rawValue } }
         )
     }
 
@@ -5943,18 +6011,10 @@ private struct WiFiNetworkPicker: View {
                         .buttonStyle(InlineActionButtonStyle())
                 }
                 Text(error)
-                    .font(.brand(size: 9))
+                    .font(.brand(size: 9.5))
                     .foregroundStyle(Palette.danger)
                     .lineLimit(2)
-            } else {
-                Text("Po wybraniu zabezpieczonej sieci hasło pojawi się tylko, gdy jest potrzebne.")
-                    .font(.brand(size: 8))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
             }
-        }
-        .onAppear {
-            hotspotName = model.personalHotspotName ?? ""
         }
     }
 
@@ -5962,12 +6022,12 @@ private struct WiFiNetworkPicker: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("HOTSPOT OSOBISTY")
-                    .font(.brand(size: 8.5).weight(.bold))
+                    .font(.brand(size: 9.5).weight(.bold))
                     .tracking(0.55)
                     .foregroundStyle(Palette.muted)
                 Spacer()
                 Button(editsHotspot ? "ANULUJ" : model.personalHotspotName == nil ? "USTAW" : "ZMIEŃ") {
-                    hotspotName = model.personalHotspotName ?? ""
+                    hotspotName = model.hotspotNameForEditing
                     editsHotspot.toggle()
                 }
                 .buttonStyle(InlineActionButtonStyle())
@@ -6114,15 +6174,13 @@ private struct TrafficDetails: View {
     @ObservedObject var model: PulseModel
     @State private var range = TrafficRange.quarterHour
 
-    private var window: TrafficWindow {
-        TrafficWindow.make(
+    var body: some View {
+        let window = TrafficWindow.make(
             from: model.trafficHistory,
             rateHistory: model.trafficRateHistory,
             range: range
         )
-    }
-
-    var body: some View {
+        let prefix = window.hasPartialMinute ? "≈ " : ""
         VStack(alignment: .leading, spacing: 7) {
             Rectangle()
                 .fill(Palette.line)
@@ -6154,21 +6212,21 @@ private struct TrafficDetails: View {
             HStack(spacing: 6) {
                 TrafficMetric(
                     title: "POBRANO",
-                    value: MetricFormatter.mobileData(window.totals.download),
+                    value: prefix + MetricFormatter.mobileData(window.totals.download),
                     color: Palette.inbound
                 )
                 TrafficMetric(
                     title: "WYSŁANO",
-                    value: MetricFormatter.mobileData(window.totals.upload),
+                    value: prefix + MetricFormatter.mobileData(window.totals.upload),
                     color: Palette.outbound
                 )
                 TrafficMetric(
-                    title: "MAX ↓",
+                    title: range == .today ? "MAX 15′ ↓" : "MAX ↓",
                     value: RateFormatter.detailed(window.maximumDownload, unit: model.rateUnit),
                     color: Palette.inbound
                 )
                 TrafficMetric(
-                    title: "MAX ↑",
+                    title: range == .today ? "MAX 15′ ↑" : "MAX ↑",
                     value: RateFormatter.detailed(window.maximumUpload, unit: model.rateUnit),
                     color: Palette.outbound
                 )
@@ -6178,9 +6236,10 @@ private struct TrafficDetails: View {
                 "Średnia zakresu: ↓ \(RateFormatter.detailed(window.averageDownload, unit: model.rateUnit))"
                     + "  ↑ \(RateFormatter.detailed(window.averageUpload, unit: model.rateUnit))"
             )
-            .font(.brand(size: 8.5))
+            .font(.brand(size: 9.5))
             .foregroundStyle(Palette.muted)
             .monospacedDigit()
+            .help("≈ oznacza szacunek dla niepełnej minuty na początku zakresu. Dziś: maksima ze średnich kwadransowych, w tym z bieżącego kwadransa.")
 
             TodayTrafficSummary(
                 history: model.trafficHistory,
@@ -6372,12 +6431,12 @@ private struct TrafficDetailChart: View {
                 height: max(1, geometry.size.height - topInset - bottomInset)
             )
             let maximum = yMaximum
-            let downloadPoints = points(for: \.download, maximum: maximum, in: plot)
-            let uploadPoints = points(for: \.upload, maximum: maximum, in: plot)
+            let download = paths(for: \.download, maximum: maximum, in: plot)
+            let upload = paths(for: \.upload, maximum: maximum, in: plot)
 
             ZStack(alignment: .topLeading) {
                 Text(unit.rawValue)
-                    .font(.brand(size: 8.5, weight: .bold, design: .monospaced))
+                    .font(.brand(size: 9, weight: .bold, design: .monospaced))
                     .foregroundStyle(Palette.muted)
                     .frame(width: axisWidth - 7, alignment: .trailing)
                     .position(x: (axisWidth - 7) / 2, y: 6)
@@ -6385,7 +6444,7 @@ private struct TrafficDetailChart: View {
                 ForEach(horizontalLevels, id: \.self) { level in
                     let y = plot.minY + CGFloat(1 - level) * plot.height
                     Text(RateFormatter.axisValue(maximum * level, unit: unit))
-                        .font(.brand(size: 8.5, weight: .medium, design: .monospaced))
+                        .font(.brand(size: 9, weight: .medium, design: .monospaced))
                         .foregroundStyle(Palette.muted)
                         .frame(width: axisWidth - 7, alignment: .trailing)
                         .position(x: (axisWidth - 7) / 2, y: y)
@@ -6407,7 +6466,7 @@ private struct TrafficDetailChart: View {
                     }
                     .stroke(Palette.line.opacity(0.26), style: StrokeStyle(lineWidth: 0.5, dash: [2, 4]))
                     Text(timeLabel(at: level))
-                        .font(.brand(size: 8.5, weight: .medium, design: .monospaced))
+                        .font(.brand(size: 9, weight: .medium, design: .monospaced))
                         .foregroundStyle(Palette.muted)
                         .frame(width: 37)
                         .position(x: timeLabelPosition(for: level, in: plot), y: plot.maxY + 10)
@@ -6415,11 +6474,11 @@ private struct TrafficDetailChart: View {
 
                 if samples.isEmpty {
                     Text("Zbieram próbki co 5 s")
-                        .font(.brand(size: 8.5, weight: .medium))
+                        .font(.brand(size: 9, weight: .medium))
                         .foregroundStyle(Palette.muted)
                         .position(x: plot.midX, y: plot.midY)
                 } else {
-                    filledPath(points: downloadPoints, baseline: plot.maxY)
+                    download.area
                         .fill(
                             LinearGradient(
                                 colors: [Palette.inbound.opacity(0.13), Palette.inbound.opacity(0.01)],
@@ -6427,7 +6486,7 @@ private struct TrafficDetailChart: View {
                                 endPoint: .bottom
                             )
                         )
-                    filledPath(points: uploadPoints, baseline: plot.maxY)
+                    upload.area
                         .fill(
                             LinearGradient(
                                 colors: [Palette.outbound.opacity(0.11), Palette.outbound.opacity(0.01)],
@@ -6435,9 +6494,9 @@ private struct TrafficDetailChart: View {
                                 endPoint: .bottom
                             )
                         )
-                    linePath(points: downloadPoints)
+                    download.line
                         .stroke(Palette.inbound.opacity(0.96), style: chartStroke)
-                    linePath(points: uploadPoints)
+                    upload.line
                         .stroke(Palette.outbound.opacity(0.96), style: chartStroke)
                 }
             }
@@ -6465,19 +6524,53 @@ private struct TrafficDetailChart: View {
         StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round)
     }
 
-    private func points(
+    private func paths(
         for keyPath: KeyPath<TrafficChartSample, Double>,
         maximum: Double,
         in plot: CGRect
-    ) -> [CGPoint] {
+    ) -> (line: Path, area: Path) {
         let duration = max(end.timeIntervalSince(start), 1)
-        return samples.map { sample in
-            let elapsed = min(max(sample.timestamp.timeIntervalSince(start), 0), duration)
-            let x = plot.minX + CGFloat(elapsed / duration) * plot.width
+        func x(_ date: Date) -> CGFloat {
+            let elapsed = min(max(date.timeIntervalSince(start), 0), duration)
+            return plot.minX + CGFloat(elapsed / duration) * plot.width
+        }
+
+        var line = Path()
+        var area = Path()
+        var previousEnd: Date?
+        for sample in samples {
+            let from = x(sample.timestamp)
+            let to = x(sample.intervalEnd ?? sample.timestamp)
             let normalized = min(max(sample[keyPath: keyPath] / maximum, 0), 1)
             let y = plot.maxY - CGFloat(normalized) * plot.height
-            return CGPoint(x: x, y: y)
+            let point = CGPoint(x: from, y: y)
+            // Do not interpolate a network trace over sleep or missing measurements.
+            if let previousEnd, sample.timestamp.timeIntervalSince(previousEnd) <= 2 * TrafficRateSample.interval {
+                line.addLine(to: point)
+            } else {
+                if let previousEnd {
+                    area.addLine(to: CGPoint(x: x(previousEnd), y: plot.maxY))
+                    area.closeSubpath()
+                }
+                line.move(to: point)
+                line.addLine(to: point)
+                area.move(to: CGPoint(x: from, y: plot.maxY))
+            }
+            area.addLine(to: point)
+            if let intervalEnd = sample.intervalEnd {
+                // A daily value describes the entire elapsed interval, not just its start.
+                line.addLine(to: CGPoint(x: to, y: y))
+                area.addLine(to: CGPoint(x: to, y: y))
+                previousEnd = intervalEnd
+            } else {
+                previousEnd = sample.timestamp
+            }
         }
+        if let previousEnd {
+            area.addLine(to: CGPoint(x: x(previousEnd), y: plot.maxY))
+            area.closeSubpath()
+        }
+        return (line, area)
     }
 
     private func timeLabel(at fraction: Double) -> String {
@@ -6495,25 +6588,6 @@ private struct TrafficDetailChart: View {
             return plot.maxX - 15
         }
         return plot.minX + CGFloat(fraction) * plot.width
-    }
-
-    private func linePath(points: [CGPoint]) -> Path {
-        var path = Path()
-        guard let first = points.first else { return path }
-        path.move(to: first)
-        for point in points.dropFirst() {
-            path.addLine(to: point)
-        }
-        return path
-    }
-
-    private func filledPath(points: [CGPoint], baseline: CGFloat) -> Path {
-        var path = linePath(points: points)
-        guard let first = points.first, let last = points.last else { return path }
-        path.addLine(to: CGPoint(x: last.x, y: baseline))
-        path.addLine(to: CGPoint(x: first.x, y: baseline))
-        path.closeSubpath()
-        return path
     }
 
     private static let timeFormatter: DateFormatter = {
@@ -6537,11 +6611,11 @@ private struct TrafficMetric: View {
                     .frame(width: 5, height: 5)
                 Text(title)
             }
-            .font(.brand(size: 8.5).weight(.bold))
+            .font(.brand(size: 9.5).weight(.bold))
             .tracking(0.3)
             .foregroundStyle(Palette.muted)
             Text(value)
-                .font(.brand(size: 9).weight(.semibold))
+                .font(.brand(size: 9.5).weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
@@ -6567,7 +6641,7 @@ private struct TodayTrafficSummary: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("DZIŚ · CAŁY RUCH")
-                    .font(.brand(size: 8.5).weight(.bold))
+                    .font(.brand(size: 9.5).weight(.bold))
                     .tracking(0.5)
                     .foregroundStyle(Palette.muted)
                 Spacer()
@@ -6576,14 +6650,16 @@ private struct TodayTrafficSummary: View {
                     .monospacedDigit()
                     .foregroundStyle(Palette.ink)
             }
-            routeRow("Wi-Fi", route: .wifi, totals: wifi, color: Palette.inbound)
-            routeRow("Hotspot", route: .hotspot, totals: hotspot, color: Palette.outbound)
+            routeRow("Wi-Fi", route: .wifi, totals: wifi)
+            routeRow("Hotspot", route: .hotspot, totals: hotspot)
             if other.total > 0 {
-                routeRow("Inne", route: .other, totals: other, color: Palette.muted)
+                routeRow("Inne", route: .other, totals: other)
             }
-            Text("Cały ruch = Wi-Fi + hotspot + inne · pomiar lokalny.")
-                .font(.brand(size: 8.5))
-                .foregroundStyle(Palette.muted)
+            if let reset = history.hotspotReset, Calendar.current.isDateInToday(reset.day) {
+                Text("Bilans Maca obejmuje także ruch sprzed resetu hotspotu.")
+                    .font(.brand(size: 9.5))
+                    .foregroundStyle(Palette.muted)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -6593,29 +6669,25 @@ private struct TodayTrafficSummary: View {
     private func routeRow(
         _ name: String,
         route: TrafficRoute,
-        totals: TrafficTotals,
-        color: Color
+        totals: TrafficTotals
     ) -> some View {
         HStack(spacing: 4) {
-            Circle()
-                .fill(color)
-                .frame(width: 5, height: 5)
             Text(name)
                 .foregroundStyle(Palette.muted)
             if activeRoute == route {
                 Text("TERAZ")
-                    .font(.brand(size: 7.5).weight(.bold))
+                    .font(.brand(size: 9.5).weight(.bold))
                     .tracking(0.35)
-                    .foregroundStyle(color)
+                    .foregroundStyle(Palette.strong)
                     .padding(.horizontal, 4)
-                    .frame(height: 11)
-                    .background(color.opacity(0.12), in: Capsule())
+                    .frame(height: 13)
+                    .background(Palette.strong.opacity(0.12), in: Capsule())
             }
             Spacer(minLength: 4)
             Text("↓ \(MetricFormatter.mobileData(totals.download))   ↑ \(MetricFormatter.mobileData(totals.upload))")
                 .foregroundStyle(Palette.ink)
         }
-        .font(.brand(size: 8.5).weight(.semibold))
+        .font(.brand(size: 9.5).weight(.semibold))
         .monospacedDigit()
         .lineLimit(1)
     }
@@ -6665,21 +6737,10 @@ private struct CompactHotspotRow: View {
     let onToggle: () -> Void
     let onReset: () -> Void
 
-    private var days: [HotspotDayUsage] {
-        history.hotspotDays()
-    }
-
-    private var today: TrafficTotals {
-        days.first?.totals ?? TrafficTotals()
-    }
-
-    private var maximumDownload: UInt64 {
-        max(days.map(\.totals.download).max() ?? 0, 1)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !expanded {
+                let today = history.hotspotDays(count: 1).first?.totals ?? TrafficTotals()
                 HStack(spacing: 7) {
                     Image(systemName: "personalhotspot")
                         .foregroundStyle(connectionCost.isMetered ? Palette.strong : Palette.muted)
@@ -6704,6 +6765,8 @@ private struct CompactHotspotRow: View {
             }
 
             if expanded {
+                let days = history.hotspotDays()
+                let maximumDownload = max(days.map(\.totals.download).max() ?? 0, 1)
                 HStack {
                     Text("DZIEŃ")
                     Spacer()
@@ -6722,11 +6785,11 @@ private struct CompactHotspotRow: View {
                 }
 
                 HStack {
-                    Text("Pomiar lokalny · historia 31 dni")
-                        .font(.brand(size: 8.5))
+                    Text("Pomiar lokalny · zapis przez 31 dni")
+                        .font(.brand(size: 9.5))
                         .foregroundStyle(Palette.muted)
                     Spacer()
-                    Button("Wyczyść") {
+                    Button("Wyzeruj") {
                         resetConfirmationShown = true
                     }
                     .buttonStyle(PanelButtonStyle())
@@ -7377,16 +7440,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        LegacySettingsMigration.run()
-        RetiredQuotaCleanup.run()
-        AppearanceDefaultsMigration.run()
-
-        if CommandLine.arguments.contains("--unregister-login") {
+        if !RuntimeMode.isPreview, CommandLine.arguments.contains("--unregister-login") {
             try? SMAppService.mainApp.unregister()
             NSApp.terminate(nil)
             return
         }
-        if CommandLine.arguments.contains("--register-login") {
+        if !RuntimeMode.isPreview, CommandLine.arguments.contains("--register-login") {
             try? SMAppService.mainApp.register()
             NSApp.terminate(nil)
             return
@@ -7406,6 +7465,9 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             instanceGuard = guardHandle
+            LegacySettingsMigration.run()
+            RetiredQuotaCleanup.run()
+            AppearanceDefaultsMigration.run()
         }
 
         makeStatusItem()
@@ -7458,6 +7520,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        guard instanceGuard != nil else { return }
         model.prepareForTermination()
     }
 
@@ -7468,7 +7531,7 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         button.target = self
         button.action = #selector(statusItemClicked(_:))
         button.sendAction(on: [.leftMouseUp])
-        button.toolTip = "Szlauch: upload i download"
+        button.toolTip = "Szlauch: wysyłanie u góry, pobieranie na dole"
 
         statusView.translatesAutoresizingMaskIntoConstraints = false
         button.addSubview(statusView)
@@ -7526,8 +7589,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func refreshStatusToolTip() {
-        statusItem.button?.toolTip =
-            "\(currentWiFi.toolTip)\nOstatnia sekunda · Upload: \(RateFormatter.detailed(currentNetwork.instantUpload, unit: model.rateUnit))  Download: \(RateFormatter.detailed(currentNetwork.instantDownload, unit: model.rateUnit))"
+        let upload = RateFormatter.detailed(currentNetwork.instantUpload, unit: model.rateUnit)
+        let download = RateFormatter.detailed(currentNetwork.instantDownload, unit: model.rateUnit)
+        let description = "Góra: wysyłanie \(upload)\nDół: pobieranie \(download)"
+        statusItem.button?.toolTip = "\(currentWiFi.toolTip)\n\(description)"
+        statusItem.button?.setAccessibilityLabel("Szlauch. Wysyłanie \(upload). Pobieranie \(download).")
     }
 
     @objc private func statusItemClicked(_ sender: Any?) {

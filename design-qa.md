@@ -1,3 +1,51 @@
+# Design QA: Szlauch 0.6.0 | Oscylograf
+
+Native dashboard, selected direction 2. Reviewed 2026-12-04. Reference and
+captures are local design evidence, not distributed with the source code.
+
+- Source visual truth: `Szlauch-audyt/mockupy/exec-87e1339c-a3ff-4e8b-a348-5494fc05edd3.png`.
+- Implementation: `Szlauch-Oscylograf/ekrany/dashboard.png` and
+  `Szlauch-Oscylograf/native/dashboard.png`. Reproduce the two sets with
+  `--snapshot` and `--snapshot ... --native-controls` as described in README.
+- Viewport: 384 x 472 macOS points. Compared uncropped 1131 x 1391 source
+  and 768 x 944 capture at a common 384 pt width (about 2.95x and 2x).
+  This is a SwiftUI app, not a browser viewport.
+- State: Polish, Zatoka, MB/s, Wi-Fi connected, local VPN active, sleep
+  prevention off. Fixture data on opaque QA backgrounds.
+
+Full-view evidence: date and gear at right of the Romie wordmark, single
+weather and network rows, paired Roobert rates and shared 30-second plot,
+hotspot, segmented CPU and memory meters and native controls all fit.
+At normalized size the plot spans y=189–296 vs approximately 184–294 in
+the reference. The small inset difference accommodates native controls.
+The cyan and apricot traces match the units and arrow colors. P3: a softer
+teal rim and system switch proportions are deliberate. SF Symbols and real
+switches remain sharp in the Retina export; the AppKit export is softer.
+Forecast times and data paths intentionally vary with measurements.
+
+Focused comparisons and fixes:
+
+- P2: sparse traces and an abrupt fill. Added visible-only phase samples
+  with real timestamps and softened the fill. The final dashboard shows
+  both endpoints and the 0/10/20 scale without crossing the numerals.
+- P2: doubled line above hotspot and wrapped next-day rain time. Removed
+  the extra rule and reserved space for the forecast action. Confirmed in
+  `ekrany/dashboard-busy.png` with long SSID and 1 275 000 KB/s.
+- P2: missing switches in the portable capture and clipped VPN statuses.
+  Embed native switches, share label metrics and shorten the unavailable
+  message. The main capture shows “Połączony · Studio” and
+  `native/dashboard-idle.png` shows “Brak tunelu” without truncation.
+  Long profiles retain a tooltip.
+
+No remaining P0–P2 dashboard mismatches. Fourteen suites passed on arm64,
+including data accounting and navigation; ten states captured in each mode.
+This is layout acceptance only. Native interactions, glass on a real desktop,
+multi-display positioning, energy and Intel execution remain release checks.
+
+final result: passed
+
+---
+
 # Design QA: Szlauch 0.3.13
 
 ## Reference

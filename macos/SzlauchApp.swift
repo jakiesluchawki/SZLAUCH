@@ -132,7 +132,7 @@ private struct PulseTheme: Equatable {
         var foundation: Color {
             switch self {
             case .mech: return Color(hex: 0x111915)
-            case .zatoka: return Color(hex: 0x0E171A)
+            case .zatoka: return Color(hex: 0x03191D)
             case .sliwka: return Color(hex: 0x17141C)
             }
         }
@@ -140,7 +140,7 @@ private struct PulseTheme: Equatable {
         var surface: Color {
             switch self {
             case .mech: return Color(hex: 0x17231D)
-            case .zatoka: return Color(hex: 0x14252A)
+            case .zatoka: return Color(hex: 0x073C42)
             case .sliwka: return Color(hex: 0x241D2C)
             }
         }
@@ -148,7 +148,7 @@ private struct PulseTheme: Equatable {
         var edge: Color {
             switch self {
             case .mech: return Color(hex: 0x345344)
-            case .zatoka: return Color(hex: 0x245461)
+            case .zatoka: return Color(hex: 0x39F5EF)
             case .sliwka: return Color(hex: 0x534263)
             }
         }
@@ -156,7 +156,7 @@ private struct PulseTheme: Equatable {
         var accent: Color {
             switch self {
             case .mech: return Color(hex: 0x33E982)
-            case .zatoka: return Color(hex: 0x41D2C2)
+            case .zatoka: return Color(hex: 0x00F79C)
             case .sliwka: return Color(hex: 0xB59AF7)
             }
         }
@@ -164,7 +164,7 @@ private struct PulseTheme: Equatable {
         var download: Color {
             switch self {
             case .mech: return Color(hex: 0x5DC9F2)
-            case .zatoka: return Color(hex: 0x54C9F1)
+            case .zatoka: return Color(hex: 0x28EEFF)
             case .sliwka: return Color(hex: 0x61D1C6)
             }
         }
@@ -172,7 +172,7 @@ private struct PulseTheme: Equatable {
         var upload: Color {
             switch self {
             case .mech: return Color(hex: 0xF09A72)
-            case .zatoka: return Color(hex: 0xF1AD72)
+            case .zatoka: return Color(hex: 0xFFAF79)
             case .sliwka: return Color(hex: 0xF2A36E)
             }
         }
@@ -194,7 +194,7 @@ private struct PulseTheme: Equatable {
     static let minimumOpacity = 0.62
     static let maximumOpacity = 1.0
     static let mech = PulseTheme(variant: .mech)
-    static let sliwka = PulseTheme(variant: .sliwka)
+    static let defaultTheme = PulseTheme(variant: .zatoka)
 
     let variant: Variant
     let intensity: Double
@@ -212,7 +212,7 @@ private struct PulseTheme: Equatable {
     static var selected: PulseTheme {
         let intensity = storedIntensity()
         let saved = UserDefaults.standard.string(forKey: storageKey) ?? ""
-        return PulseTheme(storedValue: saved, intensity: intensity) ?? .sliwka.withIntensity(intensity)
+        return PulseTheme(storedValue: saved, intensity: intensity) ?? defaultTheme.withIntensity(intensity)
     }
 
     static func storedIntensity() -> Double {
@@ -375,7 +375,7 @@ private struct WindowOpacityController: NSViewRepresentable {
 }
 
 private struct PulseThemeKey: EnvironmentKey {
-    static let defaultValue = PulseTheme.sliwka
+    static let defaultValue = PulseTheme.defaultTheme
 }
 
 private extension EnvironmentValues {
@@ -477,7 +477,7 @@ private struct InstrumentSurface: ViewModifier {
     private var backdrop: some View {
         ZStack {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(theme.foundation.opacity(0.78))
+                .fill(theme.foundation.opacity(reduceTransparency || RuntimeMode.isSnapshot ? 1 : 0.84))
 
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(
@@ -493,22 +493,18 @@ private struct InstrumentSurface: ViewModifier {
                 )
 
             RadialGradient(
-                colors: [theme.inbound.opacity(0.12), .clear],
-                center: .center,
+                colors: [theme.inbound.opacity(0.18 * theme.intensity), .clear],
+                center: .top,
                 startRadius: 3,
-                endRadius: 124
+                endRadius: 165
             )
-            .frame(width: 226, height: 148)
-            .offset(x: -62, y: -10)
 
             RadialGradient(
-                colors: [theme.cta.opacity(0.10), .clear],
-                center: .center,
+                colors: [theme.cta.opacity(0.14 * theme.intensity), .clear],
+                center: .bottomTrailing,
                 startRadius: 3,
-                endRadius: 132
+                endRadius: 158
             )
-            .frame(width: 220, height: 168)
-            .offset(x: 74, y: 18)
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
@@ -516,15 +512,10 @@ private struct InstrumentSurface: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if reduceTransparency || RuntimeMode.isSnapshot {
-            content.background(theme.foundation, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .background(backdrop)
+            content.background(backdrop)
         } else if #available(macOS 26.0, *) {
             content
                 .background(backdrop)
-                .overlay {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(theme.light.opacity(0.28), lineWidth: 0.7)
-                }
                 .glassEffect(
                     Glass.regular.tint(theme.main.opacity(0.17)),
                     in: RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -533,10 +524,6 @@ private struct InstrumentSurface: ViewModifier {
             content
                 .background(backdrop)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(theme.light.opacity(0.28), lineWidth: 0.7)
-                }
         }
     }
 }
@@ -544,7 +531,11 @@ private struct InstrumentSurface: ViewModifier {
 private extension View {
     @ViewBuilder
     func snapshotFallback<Label: View>(@ViewBuilder _ label: () -> Label) -> some View {
-        if RuntimeMode.isSnapshot { label() } else { self }
+        if RuntimeMode.isSnapshot && !CommandLine.arguments.contains("--native-controls") {
+            label()
+        } else {
+            self
+        }
     }
 
     func pulseGlass(
@@ -617,12 +608,9 @@ private struct NetworkState {
     let monitoredInterfaces: [String]
     let displayName: String
     let address: String
-    let upload: Double
-    let download: Double
     let instantUpload: Double
     let instantDownload: Double
-    let uploadHistory: [Double]
-    let downloadHistory: [Double]
+    let recentRates: [TrafficChartSample]
     let isConnected: Bool
 
     static let initial = NetworkState(
@@ -630,12 +618,9 @@ private struct NetworkState {
         monitoredInterfaces: [],
         displayName: "Sprawdzam sieć",
         address: "—",
-        upload: 0,
-        download: 0,
         instantUpload: 0,
         instantDownload: 0,
-        uploadHistory: [],
-        downloadHistory: [],
+        recentRates: [],
         isConnected: false
     )
 }
@@ -1051,12 +1036,45 @@ private enum TrafficRange: String, CaseIterable, Identifiable {
 }
 
 private struct TrafficChartSample: Identifiable {
+    static let liveDuration: TimeInterval = 30
+    static let liveGap: TimeInterval = 2.5
+
     let timestamp: Date
     let download: Double
     let upload: Double
     var intervalEnd: Date? = nil
 
     var id: Date { timestamp }
+
+    static func liveSamples(
+        after previous: [TrafficChartSample], intermediate: [TrafficChartSample],
+        at timestamp: Date, download: Double, upload: Double
+    ) -> [TrafficChartSample] {
+        let start = timestamp.addingTimeInterval(-liveDuration)
+        var samples = previous.filter { $0.timestamp >= start && $0.timestamp < timestamp }
+        for sample in intermediate where sample.timestamp >= start && sample.timestamp < timestamp {
+            if sample.timestamp > (samples.last?.timestamp ?? .distantPast) { samples.append(sample) }
+        }
+        samples.append(TrafficChartSample(timestamp: timestamp, download: download, upload: upload))
+        return samples
+    }
+
+    // Each intermediate point is a rolling one-second rate, never an accounting delta.
+    static func rate(from prior: InterfaceCounter, to next: InterfaceCounter) -> TrafficChartSample? {
+        let duration = next.timestamp.timeIntervalSince(prior.timestamp)
+        guard (0.75...1.25).contains(duration),
+              next.monitoredCounters.count == prior.monitoredCounters.count,
+              !next.monitoredCounters.isEmpty else { return nil }
+        var download = 0.0
+        var upload = 0.0
+        for (name, value) in next.monitoredCounters {
+            guard let old = prior.monitoredCounters[name], value.interfaceIndex == old.interfaceIndex,
+                  value.incomingBytes >= old.incomingBytes, value.outgoingBytes >= old.outgoingBytes else { return nil }
+            download += Double(value.incomingBytes - old.incomingBytes)
+            upload += Double(value.outgoingBytes - old.outgoingBytes)
+        }
+        return TrafficChartSample(timestamp: next.timestamp, download: download / duration, upload: upload / duration)
+    }
 }
 
 private struct TrafficWindow {
@@ -1446,7 +1464,7 @@ private enum VPNMode {
         case .disconnected: return "Rozłączony"
         case .disconnecting: return "Rozłączanie"
         case .selectionRequired: return "Połącz raz w WireGuard"
-        case .unavailable: return "Nie znaleziono tunelu"
+        case .unavailable: return "Brak tunelu"
         case .failure: return "Brak odczytu"
         }
     }
@@ -1638,6 +1656,17 @@ private enum NetworkProbe {
             current = entry.ifa_next
         }
 
+        return linkCounters().filter { networkInterfaces.contains($0.key) }
+    }
+
+    static func captureTrace(reusing prior: InterfaceCounter) -> InterfaceCounter? {
+        let counters = linkCounters().filter { prior.monitoredCounters[$0.key]?.interfaceIndex == $0.value.interfaceIndex }
+        guard counters.count == prior.monitoredCounters.count else { return nil }
+        return InterfaceCounter(name: prior.name, displayName: prior.displayName, address: prior.address,
+                                monitoredCounters: counters, timestamp: Date())
+    }
+
+    private static func linkCounters() -> [String: LinkCounter] {
         // NET_RT_IFLIST2 provides if_data64. getifaddrs' if_data counters wrap at 4 GiB.
         var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, AF_UNSPEC, NET_RT_IFLIST2, 0]
         for _ in 0..<3 {
@@ -1649,7 +1678,7 @@ private enum NetworkProbe {
             }
             if result == 0 {
                 data.count = count
-                return parseLinkCounters(data).filter { networkInterfaces.contains($0.key) }
+                return parseLinkCounters(data)
             }
             if errno != ENOMEM { return [:] }
         }
@@ -3381,7 +3410,7 @@ private enum WeatherService {
         if date <= Date(), (hour.rainEnd ?? date) > Date() { return "teraz" }
         let time = rainTime(date, fallback: hour.shortTime)
         if calendar.isDateInToday(date) {
-            return "dziś od \(time)"
+            return "od \(time)"
         }
         if calendar.isDateInTomorrow(date) {
             return "jutro od \(time)"
@@ -3564,9 +3593,6 @@ private final class DeviceLocationProvider: NSObject, CLLocationManagerDelegate 
 }
 
 private final class PulseModel: ObservableObject {
-    private static let displayWindowSamples = 5
-    private static let chartWindowSamples = 30
-
     @Published private(set) var network = NetworkState.initial
     @Published private(set) var wifi = WiFiState.initial
     @Published private(set) var wifiNetworks: [WiFiNetworkOption] = []
@@ -3602,10 +3628,11 @@ private final class PulseModel: ObservableObject {
     @Published private(set) var isWorking = false
 
     private var priorCounter: InterfaceCounter?
+    private var traceCounters: [Int: InterfaceCounter] = [:]
+    private var pendingTrace: [TrafficChartSample] = []
     private var needsNetworkMetadata = true
     private var priorCPUCounter: CPUCounter?
     private var priorCoreCounters: [CPUCounter]?
-    private var recentRates: [(upload: Double, download: Double)] = []
     private var detailedRateStartedAt: Date?
     private var detailedRateDownloadBytes: UInt64 = 0
     private var detailedRateUploadBytes: UInt64 = 0
@@ -3616,6 +3643,11 @@ private final class PulseModel: ObservableObject {
     private var secondsSinceWiFiRefresh = 0
     private var secondsSinceSystemRefresh = 0
     private var panelVisible = false
+    var showsDashboard: Bool {
+        !weatherDetailsShown && !trafficDetailsShown && !wifiDetailsShown &&
+            !systemDetailsShown && !hotspotDetailsShown && !sleepPermissionPromptShown
+    }
+    private var needsLiveTrace: Bool { panelVisible && showsDashboard }
     fileprivate var shouldPollProcesses: Bool { panelVisible && systemDetailsShown }
     private var wifiRefreshInProgress = false
     private var processRefreshInProgress = false
@@ -3739,6 +3771,8 @@ private final class PulseModel: ObservableObject {
 
     func panelDidClose() {
         panelVisible = false
+        traceCounters.removeAll()
+        pendingTrace.removeAll()
         processRefreshGeneration += 1
         secondsSinceProcessRefresh = 0
     }
@@ -4255,6 +4289,24 @@ private final class PulseModel: ObservableObject {
         return values?.volumeIsReadOnly == true
     }
 
+    private func scheduleTraceReadings(after baseline: InterfaceCounter) {
+        guard needsLiveTrace else {
+            traceCounters.removeAll()
+            return
+        }
+        // Batch four extra points into the next UI tick. Do not refresh metadata or write history here.
+        for offset in 1...4 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(offset) / 5) { [weak self] in
+                guard let self, self.needsLiveTrace, self.priorCounter?.timestamp == baseline.timestamp,
+                      let reading = NetworkProbe.captureTrace(reusing: baseline) else { return }
+                if let previous = self.traceCounters.updateValue(reading, forKey: offset),
+                   let sample = TrafficChartSample.rate(from: previous, to: reading) {
+                    self.pendingTrace.append(sample)
+                }
+            }
+        }
+    }
+
     private func sampleNetwork() {
         guard let counter = NetworkProbe.capture(
             reusing: priorCounter,
@@ -4265,16 +4317,14 @@ private final class PulseModel: ObservableObject {
                 monitoredInterfaces: [],
                 displayName: "Brak połączenia",
                 address: "—",
-                upload: 0,
-                download: 0,
                 instantUpload: 0,
                 instantDownload: 0,
-                uploadHistory: [],
-                downloadHistory: [],
+                recentRates: [],
                 isConnected: false
             )
             priorCounter = nil
-            recentRates.removeAll()
+            traceCounters.removeAll()
+            pendingTrace.removeAll()
             resetDetailedRateSample()
             return
         }
@@ -4303,7 +4353,22 @@ private final class PulseModel: ObservableObject {
             download = Double(downloadBytes) / seconds
             upload = Double(uploadBytes) / seconds
         }
+        let elapsed = priorCounter.map { counter.timestamp.timeIntervalSince($0.timestamp) } ?? 0
+        let recentRates: [TrafficChartSample]
+        if elapsed > 0, elapsed <= TrafficChartSample.liveGap {
+            recentRates = TrafficChartSample.liveSamples(
+                after: network.recentRates, intermediate: pendingTrace,
+                at: counter.timestamp, download: download, upload: upload
+            )
+        } else {
+            // Counter deltas still belong in the totals, not in a one-second trace after wake.
+            recentRates = []
+            upload = 0
+            download = 0
+        }
         priorCounter = counter
+        pendingTrace.removeAll(keepingCapacity: true)
+        scheduleTraceReadings(after: counter)
         if RuntimeMode.recordsMeasurements {
             if downloadBytes > 0 || uploadBytes > 0 {
                 trafficHistory = TrafficHistoryStore.record(
@@ -4319,25 +4384,14 @@ private final class PulseModel: ObservableObject {
             )
         }
 
-        recentRates.append((upload: upload, download: download))
-        if recentRates.count > Self.chartWindowSamples {
-            recentRates.removeFirst(recentRates.count - Self.chartWindowSamples)
-        }
-        let displayRates = recentRates.suffix(Self.displayWindowSamples)
-        let displayCount = Double(max(displayRates.count, 1))
-        let displayUpload = displayRates.map(\.upload).reduce(0, +) / displayCount
-        let displayDownload = displayRates.map(\.download).reduce(0, +) / displayCount
         network = NetworkState(
             interfaceName: counter.name,
             monitoredInterfaces: counter.monitoredCounters.keys.sorted(),
             displayName: counter.displayName,
             address: counter.address,
-            upload: displayUpload,
-            download: displayDownload,
             instantUpload: upload,
             instantDownload: download,
-            uploadHistory: recentRates.map(\.upload),
-            downloadHistory: recentRates.map(\.download),
+            recentRates: recentRates,
             isConnected: true
         )
     }
@@ -4715,10 +4769,32 @@ private enum RegressionTests {
         }
         check(RateFormatter.detailed(1_000_000, unit: .megabytes) == "1,00 MB/s", "decimal MB/s")
         check(RateFormatter.detailed(1_000_000, unit: .megabits) == "8,00 Mb/s", "decimal Mb/s")
+        let epoch = Date(timeIntervalSince1970: 1_000)
+        func reading(_ seconds: Double, _ value: UInt64, index: UInt32 = 1) -> InterfaceCounter {
+            let link = LinkCounter(incomingBytes: value, outgoingBytes: value / 2, interfaceIndex: index)
+            return InterfaceCounter(name: "en0", displayName: "Wi-Fi", address: "192.0.2.1",
+                                    monitoredCounters: ["en0": link], timestamp: epoch.addingTimeInterval(seconds))
+        }
+        let before = reading(29.2, 1_000)
+        let after = reading(30.2, 3_000)
+        let trace = TrafficChartSample.rate(from: before, to: after)
+        check(trace?.download == 2_000 && trace?.upload == 1_000, "rolling trace has wrong direction or duration")
+        check(TrafficChartSample.rate(from: before, to: reading(30.2, 3_000, index: 2)) == nil, "changed link reused")
+        check(TrafficChartSample.rate(from: before, to: reading(30.2, 500)) == nil, "counter reset plotted")
+        check(TrafficChartSample.rate(from: before, to: reading(40, 3_000)) == nil, "sleep gap plotted")
+        let rates = TrafficChartSample.liveSamples(
+            after: [TrafficChartSample(timestamp: epoch, download: 9, upload: 3)],
+            intermediate: [trace, trace].compactMap { $0 },
+            at: epoch.addingTimeInterval(31), download: 7, upload: 5
+        )
+        check(rates.count == 2 && rates.first?.timestamp == after.timestamp && rates.last?.download == 7,
+              "30 s chart retains expired or duplicate data")
         check(SystemProbe.applicationName(from: "/usr/bin/node") == "node", "non-app CPU processes omitted")
         check(SystemProbe.applicationName(from: "/Applications/Test.app/Contents/MacOS/Test") == "Test", "app grouping changed")
         let model = PulseModel()
+        check(model.showsDashboard, "dashboard missing on launch")
         model.systemDetailsShown = true
+        check(!model.showsDashboard, "dashboard covers detail")
         model.panelDidClose()
         check(!model.shouldPollProcesses, "hidden panel polls processes")
         model.banner = MessageBanner(kind: .error, text: "test")
@@ -4797,7 +4873,7 @@ private struct SzlauchPanel: View {
     }
 
     @ObservedObject var model: PulseModel
-    @AppStorage(PulseTheme.storageKey) private var selectedTheme = PulseTheme.sliwka.storedValue
+    @AppStorage(PulseTheme.storageKey) private var selectedTheme = PulseTheme.defaultTheme.storedValue
     @AppStorage(PulseTheme.intensityStorageKey) private var selectedIntensity = PulseTheme.defaultIntensity
     @AppStorage(PulseTheme.opacityStorageKey) private var selectedOpacity = PulseTheme.defaultOpacity
     @State private var intensityDragOrigin: Double?
@@ -4811,6 +4887,7 @@ private struct SzlauchPanel: View {
             mainPanel
                 .environment(\.pulseTheme, theme)
                 .environment(\.colorScheme, .dark)
+                .background(theme.foundation)
         } else if #available(macOS 26.0, *) {
             GlassEffectContainer(spacing: 8) {
                 mainPanel
@@ -4830,15 +4907,7 @@ private struct SzlauchPanel: View {
         }
     }
 
-    private var showsCompactDashboard: Bool {
-        !model.weatherDetailsShown
-            && !model.trafficDetailsShown
-            && !model.wifiDetailsShown
-            && !model.systemDetailsShown
-            && !model.hotspotDetailsShown
-            && !model.sleepPermissionPromptShown
-
-    }
+    private var showsCompactDashboard: Bool { model.showsDashboard }
 
     private var mainPanel: some View {
         VStack(spacing: 0) {
@@ -4856,6 +4925,16 @@ private struct SzlauchPanel: View {
             .clipped()
         }
         .instrumentGlass(radius: 20)
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(colors: [theme.inbound, theme.light.opacity(0.65), theme.inbound.opacity(0.85)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 0.75
+                )
+                .shadow(color: theme.inbound.opacity(0.55 * theme.intensity), radius: 5)
+                .allowsHitTesting(false)
+        }
         .padding(8)
         .frame(width: PanelLayout.width, height: PanelLayout.height, alignment: .top)
         .tint(theme.cta)
@@ -4883,18 +4962,20 @@ private struct SzlauchPanel: View {
 
     private var compactDashboard: some View {
         VStack(spacing: 0) {
-            WeatherSummary(model: model)
+            WeatherSummary(model: model, expanded: false)
+                .frame(height: 40)
             InstrumentDivider()
             compactDashboardNetworkSection
+            InstrumentDivider()
             dashboardHotspot
             InstrumentDivider()
             systemMetrics
-                .padding(.horizontal, 18)
-                .padding(.vertical, 8)
-            Spacer(minLength: 6)
+                .padding(.horizontal, 15)
+                .frame(height: 39)
             InstrumentDivider()
             compactControlsContent
-                .padding(.bottom, 5)
+                .padding(.horizontal, 6)
+                .frame(height: 64)
         }
         .frame(height: PanelLayout.detailViewportHeight)
     }
@@ -4902,7 +4983,7 @@ private struct SzlauchPanel: View {
     private var detailContent: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.weatherDetailsShown {
-                WeatherSummary(model: model)
+                WeatherSummary(model: model, expanded: true)
             } else if model.trafficDetailsShown {
                 DetailHeading(title: "Transfer", subtitle: "Cały Mac", onBack: model.toggleTrafficDetails)
                 detailTransferReadouts
@@ -4975,6 +5056,15 @@ private struct SzlauchPanel: View {
             Spacer()
             if model.trafficDetailsShown || model.systemDetailsShown {
                 analysisShortcut
+            } else if showsCompactDashboard {
+                let dateStyle = Date.FormatStyle.dateTime.locale(Locale(identifier: "pl_PL"))
+                let date = Date.now.formatted(dateStyle.weekday(.wide).day().month(.wide))
+                Text(date.prefix(1).uppercased() + date.dropFirst())
+                    .font(.brand(size: 10.5, weight: .medium))
+                    .foregroundStyle(Palette.ink.opacity(0.91))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.86)
+                    .help("Transfer odświeżany co sekundę")
             } else {
                 Text("Odczyt co 1 s")
                     .font(.brand(size: 10, weight: .medium))
@@ -4988,6 +5078,12 @@ private struct SzlauchPanel: View {
                         set: { _ in model.toggleLaunchAtLogin() }
                     )
                 )
+                if model.sleep.configured {
+                    Button("Usuń zgodę na blokowanie uśpienia", role: .destructive) {
+                        model.removeSleepConfiguration()
+                    }
+                    .disabled(model.isWorking || RuntimeMode.isPreview)
+                }
                 Divider()
                 Button(role: .destructive) {
                     NSApp.terminate(nil)
@@ -4996,8 +5092,8 @@ private struct SzlauchPanel: View {
                 }
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.brand(size: 10, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Palette.ink)
                     .frame(width: 19, height: 19)
                     .contentShape(Rectangle())
             }
@@ -5006,15 +5102,18 @@ private struct SzlauchPanel: View {
             .fixedSize()
             .help("Opcje Szlaucha")
             .accessibilityLabel("Opcje Szlaucha")
-            .snapshotFallback { Image(systemName: "gearshape").font(.system(size: 13)).foregroundStyle(Palette.muted) }
+            .snapshotFallback { Image(systemName: "gearshape").font(.system(size: 13)).foregroundStyle(Palette.ink) }
         }
         .padding(.horizontal, 18)
         .frame(height: 48)
+        .overlay(alignment: .bottom) {
+            if showsCompactDashboard { Rectangle().fill(Palette.line).frame(height: 0.65) }
+        }
     }
 
     private var theme: PulseTheme {
         PulseTheme(storedValue: selectedTheme, intensity: selectedIntensity)
-            ?? .sliwka.withIntensity(selectedIntensity)
+            ?? .defaultTheme.withIntensity(selectedIntensity)
     }
 
     private var appearanceGesture: some Gesture {
@@ -5127,71 +5226,68 @@ private struct SzlauchPanel: View {
     }
 
     private var compactDashboardNetworkSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        let network = model.network
+        let download = RateFormatter.detailed(network.instantDownload, unit: model.rateUnit)
+        let upload = RateFormatter.detailed(network.instantUpload, unit: model.rateUnit)
+        let end = network.recentRates.last?.timestamp ?? Date.now
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button {
-                    model.openWiFiSettings()
-                } label: {
+                Button(action: model.openWiFiSettings) {
                     Image(systemName: model.wifi.symbolName)
-                        .font(.brand(size: 13, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(model.wifi.isWeak ? Palette.warning : Palette.strong)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 19, height: 24)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Otwórz ustawienia Wi-Fi")
                 .accessibilityLabel("Otwórz ustawienia Wi-Fi")
-                Text("Wi-Fi")
-                    .font(.brand(size: 13).weight(.bold))
-                    .foregroundStyle(Palette.ink)
-                Text(wifiSubtitle)
-                    .font(.brand(size: 10))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
-                Spacer()
-                Button {
-                    withAnimation(PanelMotion.navigation) {
-                        model.toggleWiFiDetails()
+
+                Button(action: model.toggleWiFiDetails) {
+                    HStack(spacing: 7) {
+                        Text("Wi-Fi").font(.brand(size: 12, weight: .bold)).foregroundStyle(Palette.ink)
+                        Text(wifiSubtitle).font(.brand(size: 11)).foregroundStyle(Palette.ink.opacity(0.9))
+                            .lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Palette.strong)
                     }
-                } label: {
-                    InlineNavigationLabel(title: "SIECI")
+                    .frame(height: 26)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(InlineActionButtonStyle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("Sieci Wi-Fi, \(wifiSubtitle)")
+                .help("Wybierz sieć Wi-Fi lub hotspot")
+                Spacer(minLength: 4)
+                Text(network.isConnected ? "Cały Mac" : "Brak łącza")
+                    .font(.brand(size: 11, weight: .medium))
+                    .foregroundStyle(network.isConnected ? Palette.strong : Palette.muted)
+                    .fixedSize()
+                    .help("Interfejsy: \(transferSourceSubtitle)")
             }
+            .frame(height: 32)
 
-            HStack {
-                Text("TRANSFER · CAŁY MAC")
-                    .font(.brand(size: 8.5).weight(.bold))
-                    .tracking(0.75)
-                    .foregroundStyle(Palette.strong)
-                Spacer()
-                Text(transferSourceSubtitle)
-                    .font(.brand(size: 8.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Palette.muted)
-            }
-
-            Button {
-                withAnimation(PanelMotion.navigation) {
-                    model.toggleTrafficDetails()
+            Button(action: model.toggleTrafficDetails) {
+                VStack(spacing: 4) {
+                    HStack(spacing: 10) {
+                        DashboardRate(value: download, symbol: "arrow.down", color: Palette.inbound)
+                        DashboardRate(value: upload, symbol: "arrow.up", color: Palette.outbound)
+                    }
+                    .frame(height: 46)
+                    TransferChart(
+                        samples: network.recentRates,
+                        start: end.addingTimeInterval(-TrafficChartSample.liveDuration),
+                        end: end, unit: model.rateUnit, live: true
+                    )
                 }
-            } label: {
-                CompactTransferHero(
-                    downloadValue: RateFormatter.detailed(model.network.instantDownload, unit: model.rateUnit),
-                    uploadValue: RateFormatter.detailed(model.network.instantUpload, unit: model.rateUnit),
-                    downloadSamples: model.network.downloadHistory,
-                    uploadSamples: model.network.uploadHistory
-                )
+                .padding(.bottom, 11)
                 .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity)
             .buttonStyle(.plain)
-            .help("Pokaż historię transferu")
-            .accessibilityLabel(
-                "Transfer całego Maca. Pobieranie \(RateFormatter.detailed(model.network.instantDownload, unit: model.rateUnit)), wysyłanie \(RateFormatter.detailed(model.network.instantUpload, unit: model.rateUnit))."
-            )
+            .help("Historia transferu i jednostki · \(transferSourceSubtitle)")
+            .accessibilityLabel("Transfer całego Maca. Pobieranie \(download), wysyłanie \(upload).")
+            .accessibilityHint("Otwiera wykres i wybór jednostek.")
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
     }
 
     private var wifiSubtitle: String {
@@ -5215,24 +5311,29 @@ private struct SzlauchPanel: View {
     }
 
     private var systemMetrics: some View {
-        HStack(spacing: 20) {
-            Button {
-                model.openSystemDetails(sort: .cpu)
-            } label: {
-                CompactMetric(title: "CPU", value: MetricFormatter.percent(model.system.cpuUsage),
-                              progress: model.system.cpuUsage, color: Palette.strong)
+        HStack(spacing: showsCompactDashboard ? 12 : 20) {
+            systemMetric(.cpu, progress: model.system.cpuUsage)
+            if showsCompactDashboard {
+                Rectangle().fill(Palette.ink.opacity(0.45)).frame(width: 0.6, height: 14)
             }
-            .buttonStyle(.plain)
-            .help("Procesy używające CPU")
-            Button {
-                model.openSystemDetails(sort: .memory)
-            } label: {
-                CompactMetric(title: "RAM", value: MetricFormatter.percent(memoryUsage),
-                              progress: memoryUsage, color: Palette.strong)
-            }
-            .buttonStyle(.plain)
-            .help("Procesy używające pamięci")
+            systemMetric(.memory, progress: memoryUsage)
         }
+    }
+
+    private func systemMetric(_ sort: ProcessSort, progress: Double) -> some View {
+        let value = MetricFormatter.percent(progress)
+        return Button {
+            model.openSystemDetails(sort: sort)
+        } label: {
+            if showsCompactDashboard {
+                SegmentedMetric(title: sort.rawValue, value: value, progress: progress)
+            } else {
+                CompactMetric(title: sort.rawValue, value: value, progress: progress, color: Palette.strong)
+            }
+        }
+        .buttonStyle(.plain)
+        .help(sort == .cpu ? "Procesy używające CPU" : "Procesy używające pamięci")
+        .accessibilityLabel("\(sort.rawValue) \(value)")
     }
 
     private var dashboardHotspot: some View {
@@ -5244,7 +5345,7 @@ private struct SzlauchPanel: View {
             onReset: model.resetHotspotHistory
         )
         .padding(.horizontal, 14)
-        .padding(.bottom, 6)
+        .frame(height: 31)
     }
 
     private var analysisShortcut: some View {
@@ -5305,11 +5406,6 @@ private struct SzlauchPanel: View {
         .frame(height: 48)
     }
 
-    private var compactControls: some View {
-        compactControlsContent
-        .pulseGlass(radius: 13, tone: .main, interactive: true)
-    }
-
 }
 
 private struct DetailHeading: View {
@@ -5332,9 +5428,60 @@ private struct DetailHeading: View {
 
 private struct WeatherSummary: View {
     @ObservedObject var model: PulseModel
+    let expanded: Bool
     @State private var query = ""
 
     var body: some View {
+        if expanded {
+            forecast
+        } else {
+            HStack(spacing: 10) {
+                Button(action: model.openWeatherApp) {
+                    HStack(spacing: 8) {
+                        if model.weather.weatherCode != nil {
+                            WeatherGlyph(code: model.weather.weatherCode, size: 20, isDay: model.weather.isDay)
+                        } else {
+                            Image(systemName: "cloud").font(.system(size: 18))
+                        }
+                        Text(WeatherDisplay.temperature(model.weather.temperature))
+                            .font(.brand(size: 22, weight: .bold)).monospacedDigit()
+                            .fixedSize()
+                        if let place = model.weather.place {
+                            Text(place.name).font(.brand(size: 11)).foregroundStyle(Palette.ink.opacity(0.9))
+                                .lineLimit(1).truncationMode(.tail)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Otwórz aplikację Pogoda")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Rectangle().fill(Palette.ink.opacity(0.50)).frame(width: 0.6, height: 15)
+                Button(action: model.toggleWeatherDetails) {
+                    HStack(spacing: 5) {
+                        Text(summaryDescription)
+                            .font(.brand(size: 11, weight: .medium))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.9)
+                            .multilineTextAlignment(.trailing)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Palette.strong)
+                    }
+                    .frame(width: 132, height: 36, alignment: .trailing)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(model.weather.mode == .ready ? "Pokaż prognozę" : model.weather.outlook)
+                .accessibilityHint("Otwiera szczegóły prognozy")
+            }
+            .foregroundStyle(Palette.ink)
+            .padding(.leading, 20)
+            .padding(.trailing, 17)
+        }
+    }
+
+    private var forecast: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
                 let today = Date.now
@@ -5375,23 +5522,18 @@ private struct WeatherSummary: View {
                     Button {
                         withAnimation(PanelMotion.navigation) { model.toggleWeatherDetails() }
                     } label: {
-                        InlineNavigationLabel(title: model.weatherDetailsShown ? "WRÓĆ" : "PROGNOZA",
-                                              backwards: model.weatherDetailsShown)
+                        InlineNavigationLabel(title: "WRÓĆ", backwards: true)
                     }
                     .buttonStyle(InlineActionButtonStyle())
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if model.weatherDetailsShown {
-                Rectangle()
-                    .fill(Palette.line)
-                    .frame(height: 1)
-                    .padding(.top, 2)
-
-                WeatherDetails(model: model, query: $query)
-                    .transition(PanelMotion.surfaceTransition)
-            }
+            Rectangle()
+                .fill(Palette.line)
+                .frame(height: 1)
+                .padding(.top, 2)
+            WeatherDetails(model: model, query: $query)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
@@ -5403,6 +5545,13 @@ private struct WeatherSummary: View {
     }
 
     private var summaryDescription: String {
+        switch model.weather.mode {
+        case .loading: return "Pobieram prognozę"
+        case .needsLocation: return "Wybierz miejsce"
+        case .notFound: return "Nie znaleziono miejsca"
+        case .failure: return "Brak prognozy"
+        case .ready: break
+        }
         if model.weather.isStale() { return "Prognoza nieaktualna" }
         return WeatherService.rainNotice(for: model.weather.hours)?.compactText
             ?? WeatherDisplay.description(for: model.weather.weatherCode)
@@ -5752,66 +5901,32 @@ private struct CompactRateReadout: View {
     }
 }
 
-private struct CompactTransferHero: View {
-    let downloadValue: String
-    let uploadValue: String
-    let downloadSamples: [Double]
-    let uploadSamples: [Double]
-
-    var body: some View {
-        HStack(spacing: 10) {
-            CompactHeroRate(
-                label: "Pobieranie",
-                symbol: "arrow.down",
-                value: downloadValue,
-                samples: downloadSamples,
-                color: Palette.inbound,
-                prominent: true
-            )
-
-            CompactHeroRate(
-                label: "Wysyłanie",
-                symbol: "arrow.up",
-                value: uploadValue,
-                samples: uploadSamples,
-                color: Palette.outbound,
-                prominent: false
-            )
-        }
-        .frame(height: 86)
-    }
-}
-
-private struct CompactHeroRate: View {
-    let label: String
-    let symbol: String
+private struct DashboardRate: View {
     let value: String
-    let samples: [Double]
+    let symbol: String
     let color: Color
-    let prominent: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(color)
-                Text(label)
-                    .font(.brand(size: 11, weight: .semibold))
+        let split = value.lastIndex(of: " ") ?? value.endIndex
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(color)
+                .fixedSize()
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(String(value[..<split]))
+                    .font(.brand(size: 36, weight: .bold))
+                    .monospacedDigit()
                     .foregroundStyle(Palette.ink)
+                    .minimumScaleFactor(0.38)
+                Text(String(value[split...].dropFirst()))
+                    .font(.brand(size: 12, weight: .semibold))
+                    .foregroundStyle(color)
+                    .fixedSize()
             }
-            MeasurementValue(value: value, color: color, size: prominent ? 27 : 25)
-            RateSparkline(samples: samples, color: color)
-                .frame(height: 17)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            LinearGradient(colors: [color.opacity(0.11), color.opacity(0.035)],
-                           startPoint: .bottomLeading, endPoint: .topTrailing),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        )
+        .lineLimit(1)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -5839,66 +5954,42 @@ private struct MeasurementValue: View {
     }
 }
 
-private struct RateSparkline: View {
-    private static let sampleCapacity = 30
-
-    let samples: [Double]
-    let color: Color
+private struct SegmentedMetric: View {
+    let title: String
+    let value: String
+    let progress: Double
 
     var body: some View {
-        GeometryReader { geometry in
-            let points = chartPoints(in: geometry.size)
-
-            ZStack {
-                fillPath(points: points, size: geometry.size)
-                    .fill(
-                        LinearGradient(
-                            colors: [color.opacity(0.15), color.opacity(0.015)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                linePath(points: points)
-                    .stroke(
-                        color.opacity(0.78),
-                        style: StrokeStyle(lineWidth: 1.15, lineCap: .round, lineJoin: .round)
-                    )
+        let count = 20
+        let color = Palette.metric
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.brand(size: 10, weight: .semibold))
+                .foregroundStyle(Palette.ink.opacity(0.9))
+            HStack(spacing: 1.3) {
+                ForEach(0..<count, id: \.self) { index in
+                    Rectangle()
+                        .fill(Palette.ink.opacity(0.16))
+                        .overlay(alignment: .leading) {
+                            GeometryReader { segment in
+                                let fraction = min(1, max(0, progress * Double(count) - Double(index)))
+                                Rectangle().fill(color)
+                                    .frame(width: segment.size.width * fraction)
+                            }
+                        }
+                }
             }
+            .frame(height: 6)
+            Text(value)
+                .font(.brand(size: 13.5, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(Palette.ink)
+                .frame(minWidth: 29, alignment: .trailing)
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private func chartPoints(in size: CGSize) -> [CGPoint] {
-        let values = Array(repeating: 0.0, count: max(0, Self.sampleCapacity - samples.count)) + samples
-        let scaled = values.map { max(0, $0) }
-        let peak = max(scaled.max() ?? 0, 1)
-        let denominator = CGFloat(max(scaled.count - 1, 1))
-        return scaled.enumerated().map { index, value in
-            let x = size.width * CGFloat(index) / denominator
-            let normalized = CGFloat(value / peak)
-            let y = size.height - max(1.5, normalized * (size.height - 3))
-            return CGPoint(x: x, y: y)
-        }
-    }
-
-    private func linePath(points: [CGPoint]) -> Path {
-        var path = Path()
-        guard let first = points.first else { return path }
-        path.move(to: first)
-        for point in points.dropFirst() {
-            path.addLine(to: point)
-        }
-        return path
-    }
-
-    private func fillPath(points: [CGPoint], size: CGSize) -> Path {
-        var path = linePath(points: points)
-        guard let first = points.first, let last = points.last else { return path }
-        path.addLine(to: CGPoint(x: last.x, y: size.height))
-        path.addLine(to: CGPoint(x: first.x, y: size.height))
-        path.closeSubpath()
-        return path
+        .lineLimit(1)
+        .frame(maxWidth: .infinity)
+        .frame(height: 34)
+        .contentShape(Rectangle())
     }
 }
 
@@ -6200,7 +6291,7 @@ private struct TrafficDetails: View {
 
             }
 
-            TrafficDetailChart(
+            TransferChart(
                 samples: window.chartSamples,
                 start: window.start,
                 end: window.end,
@@ -6409,101 +6500,127 @@ private struct CoreUsageMeter: View {
 
 
 
-private struct TrafficDetailChart: View {
+private struct TransferChart: View {
     let samples: [TrafficChartSample]
     let start: Date
     let end: Date
     let unit: RateDisplayUnit
+    var live = false
 
-    private let axisWidth: CGFloat = 58
-    private let rightInset: CGFloat = 7
-    private let topInset: CGFloat = 16
-    private let bottomInset: CGFloat = 18
-    private let horizontalLevels = [1.0, 0.75, 0.5, 0.25, 0.0]
-    private let verticalLevels = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+    private var horizontalLevels: [Double] { live ? [1, 0.5, 0] : [1, 0.75, 0.5, 0.25, 0] }
+    private var verticalLevels: [Double] { live ? [0, 1] : [0, 1.0 / 3.0, 2.0 / 3.0, 1] }
+
+    private func tick(_ value: Double) -> String {
+        var label = RateFormatter.axisValue(value, unit: unit)
+        if live && label.contains(",") {
+            while label.last == "0" { label.removeLast() }
+            if label.last == "," { label.removeLast() }
+        }
+        return label
+    }
 
     var body: some View {
+        let maximum = yMaximum
+        let chars = max(tick(maximum).count, tick(maximum / 2).count)
+        let axisWidth: CGFloat = live ? CGFloat(chars) * 6.4 + 8 : 58
+        let top: CGFloat = live ? 10 : 16
+        let bottom: CGFloat = live ? 21 : 18
         GeometryReader { geometry in
-            let plot = CGRect(
-                x: axisWidth,
-                y: topInset,
-                width: max(1, geometry.size.width - axisWidth - rightInset),
-                height: max(1, geometry.size.height - topInset - bottomInset)
-            )
-            let maximum = yMaximum
-            let download = paths(for: \.download, maximum: maximum, in: plot)
-            let upload = paths(for: \.upload, maximum: maximum, in: plot)
-
+            let plot = CGRect(x: axisWidth, y: top,
+                              width: max(1, geometry.size.width - axisWidth - 5),
+                              height: max(1, geometry.size.height - top - bottom))
             ZStack(alignment: .topLeading) {
-                Text(unit.rawValue)
-                    .font(.brand(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Palette.muted)
-                    .frame(width: axisWidth - 7, alignment: .trailing)
-                    .position(x: (axisWidth - 7) / 2, y: 6)
-
-                ForEach(horizontalLevels, id: \.self) { level in
-                    let y = plot.minY + CGFloat(1 - level) * plot.height
-                    Text(RateFormatter.axisValue(maximum * level, unit: unit))
-                        .font(.brand(size: 9, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Palette.muted)
-                        .frame(width: axisWidth - 7, alignment: .trailing)
-                        .position(x: (axisWidth - 7) / 2, y: y)
-                    Path { path in
-                        path.move(to: CGPoint(x: plot.minX, y: y))
-                        path.addLine(to: CGPoint(x: plot.maxX, y: y))
-                    }
-                    .stroke(
-                        Palette.line.opacity(level == 0 ? 1.0 : 0.7),
-                        style: StrokeStyle(lineWidth: 0.6, dash: level == 0 ? [] : [2, 3])
-                    )
-                }
-
-                ForEach(verticalLevels, id: \.self) { level in
-                    let x = plot.minX + CGFloat(level) * plot.width
-                    Path { path in
-                        path.move(to: CGPoint(x: x, y: plot.minY))
-                        path.addLine(to: CGPoint(x: x, y: plot.maxY))
-                    }
-                    .stroke(Palette.line.opacity(0.26), style: StrokeStyle(lineWidth: 0.5, dash: [2, 4]))
-                    Text(timeLabel(at: level))
-                        .font(.brand(size: 9, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Palette.muted)
-                        .frame(width: 37)
-                        .position(x: timeLabelPosition(for: level, in: plot), y: plot.maxY + 10)
-                }
-
+                axes(plot: plot, maximum: maximum)
                 if samples.isEmpty {
-                    Text("Zbieram próbki co 5 s")
-                        .font(.brand(size: 9, weight: .medium))
-                        .foregroundStyle(Palette.muted)
-                        .position(x: plot.midX, y: plot.midY)
+                    if !live {
+                        Text("Zbieram próbki co 5 s")
+                            .font(.brand(size: 9.5, weight: .medium))
+                            .foregroundStyle(Palette.muted)
+                            .position(x: plot.midX, y: plot.midY)
+                    }
                 } else {
-                    download.area
-                        .fill(
-                            LinearGradient(
-                                colors: [Palette.inbound.opacity(0.13), Palette.inbound.opacity(0.01)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                    upload.area
-                        .fill(
-                            LinearGradient(
-                                colors: [Palette.outbound.opacity(0.11), Palette.outbound.opacity(0.01)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                    download.line
-                        .stroke(Palette.inbound.opacity(0.96), style: chartStroke)
-                    upload.line
-                        .stroke(Palette.outbound.opacity(0.96), style: chartStroke)
+                    trace(\.download, color: Palette.inbound, maximum: maximum, plot: plot)
+                    trace(\.upload, color: Palette.outbound, maximum: maximum, plot: plot)
                 }
             }
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Transfer w czasie, skala liniowa")
+        .accessibilityLabel(live ? "Transfer z ostatnich 30 sekund" : "Transfer w czasie, skala liniowa")
+    }
+
+    @ViewBuilder
+    private func axes(plot: CGRect, maximum: Double) -> some View {
+        let labelWidth = plot.minX - 6
+        let font = live ? Font.brand(size: 10) : Font.brand(size: 9, weight: .medium, design: .monospaced)
+        if !live {
+            Text(unit.rawValue)
+                .font(.brand(size: 9, weight: .bold, design: .monospaced))
+                .foregroundStyle(Palette.muted)
+                .position(x: labelWidth - 13, y: 6)
+        }
+        ForEach(horizontalLevels, id: \.self) { level in
+            let y = plot.minY + CGFloat(1 - level) * plot.height
+            Text(tick(maximum * level))
+                .font(font).monospacedDigit()
+                .foregroundStyle(live ? Palette.ink : Palette.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: labelWidth, alignment: .trailing)
+                .position(x: labelWidth / 2, y: y)
+            Path { path in
+                path.move(to: CGPoint(x: plot.minX, y: y))
+                path.addLine(to: CGPoint(x: plot.maxX, y: y))
+            }
+            .stroke(live ? Palette.inbound.opacity(0.58) : Palette.line,
+                    style: StrokeStyle(lineWidth: 0.65, dash: level == 0 ? [] : [1, 3]))
+        }
+        if live {
+            Path { path in
+                path.move(to: CGPoint(x: plot.minX, y: plot.minY))
+                path.addLine(to: CGPoint(x: plot.minX, y: plot.maxY))
+                path.addLine(to: CGPoint(x: plot.maxX, y: plot.maxY))
+                for level in horizontalLevels {
+                    let y = plot.maxY - CGFloat(level) * plot.height
+                    path.move(to: CGPoint(x: plot.minX - 3, y: y))
+                    path.addLine(to: CGPoint(x: plot.minX, y: y))
+                }
+            }
+            .stroke(Palette.ink.opacity(0.82), lineWidth: 0.65)
+        }
+        ForEach(verticalLevels, id: \.self) { level in
+            let x = plot.minX + CGFloat(level) * plot.width
+            if !live {
+                Path { path in
+                    path.move(to: CGPoint(x: x, y: plot.minY))
+                    path.addLine(to: CGPoint(x: x, y: plot.maxY))
+                }
+                .stroke(Palette.line.opacity(0.26), style: StrokeStyle(lineWidth: 0.5, dash: [2, 4]))
+            }
+            Text(live ? (level == 0 ? "−30 s" : "teraz") : timeLabel(at: level))
+                .font(font).monospacedDigit()
+                .foregroundStyle(live ? Palette.ink : Palette.muted)
+                .frame(width: 37)
+                .position(x: timeLabelPosition(for: level, in: plot), y: plot.maxY + (live ? 13 : 10))
+        }
+    }
+
+    @ViewBuilder
+    private func trace(_ key: KeyPath<TrafficChartSample, Double>, color: Color, maximum: Double, plot: CGRect) -> some View {
+        let path = paths(for: key, maximum: maximum, in: plot)
+        path.area.fill(LinearGradient(
+            colors: [color.opacity(live ? 0.24 : 0.13), color.opacity(0.01)],
+            startPoint: .top, endPoint: .bottom
+        ))
+        path.line.stroke(color, style: chartStroke)
+            .shadow(color: color.opacity(live ? 0.42 : 0), radius: live ? 2 : 0)
+        if live, let last = samples.last {
+            let y = plot.maxY - CGFloat(last[keyPath: key] / maximum) * plot.height
+            Circle().fill(color)
+                .overlay(Circle().strokeBorder(Palette.ink, lineWidth: 0.85))
+                .frame(width: 5, height: 5)
+                .position(x: plot.maxX, y: y)
+        }
     }
 
     private var yMaximum: Double {
@@ -6545,7 +6662,8 @@ private struct TrafficDetailChart: View {
             let y = plot.maxY - CGFloat(normalized) * plot.height
             let point = CGPoint(x: from, y: y)
             // Do not interpolate a network trace over sleep or missing measurements.
-            if let previousEnd, sample.timestamp.timeIntervalSince(previousEnd) <= 2 * TrafficRateSample.interval {
+            let gap = live ? TrafficChartSample.liveGap : 2 * TrafficRateSample.interval
+            if let previousEnd, sample.timestamp.timeIntervalSince(previousEnd) <= gap {
                 line.addLine(to: point)
             } else {
                 if let previousEnd {
@@ -6581,6 +6699,7 @@ private struct TrafficDetailChart: View {
     }
 
     private func timeLabelPosition(for fraction: Double, in plot: CGRect) -> CGFloat {
+        if live { return fraction == 0 ? plot.minX + 5 : plot.maxX - 10 }
         if fraction == 0 {
             return plot.minX + 15
         }
@@ -6798,8 +6917,8 @@ private struct CompactHotspotRow: View {
             }
         }
         .padding(.horizontal, 0)
-        .padding(.top, expanded ? 8 : 10)
-        .padding(.bottom, 3)
+        .padding(.top, expanded ? 8 : 0)
+        .padding(.bottom, expanded ? 3 : 0)
         .confirmationDialog("Wyzerować statystyki hotspotu?", isPresented: $resetConfirmationShown) {
             Button("Wyzeruj hotspot", role: .destructive, action: onReset)
             Button("Anuluj", role: .cancel) {}
@@ -6807,9 +6926,7 @@ private struct CompactHotspotRow: View {
             Text("Zaczniesz liczyć hotspot od teraz. Historia całego ruchu Maca pozostanie bez zmian.")
         }
         .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Palette.line)
-                .frame(height: 1)
+            if expanded { Rectangle().fill(Palette.line).frame(height: 1) }
         }
     }
 }
@@ -6875,6 +6992,25 @@ private struct CompactToggleCard: View {
     let disabled: Bool
     let action: () -> Void
 
+    private var label: some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.brand(size: 12, weight: .semibold))
+                .foregroundStyle(isOn ? Palette.strong : Palette.muted)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.brand(size: 10.5).weight(.bold))
+                    .foregroundStyle(Palette.ink)
+                Text(subtitle)
+                    .font(.brand(size: 9))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+                    .help(subtitle)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
     var body: some View {
         Toggle(
             isOn: Binding(
@@ -6882,36 +7018,17 @@ private struct CompactToggleCard: View {
                 set: { _ in action() }
             )
         ) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol)
-                    .font(.brand(size: 12, weight: .semibold))
-                    .foregroundStyle(isOn ? Palette.strong : Palette.muted)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.brand(size: 10.5).weight(.bold))
-                        .foregroundStyle(Palette.ink)
-                    Text(subtitle)
-                        .font(.brand(size: 9))
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 2)
-            }
+            label
         }
         .toggleStyle(SwitchToggleStyle(tint: Palette.action))
         .controlSize(.small)
         .snapshotFallback {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).foregroundStyle(Palette.strong)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.brand(size: 10.5, weight: .bold)).foregroundStyle(Palette.ink)
-                    Text(subtitle).font(.brand(size: 9.5)).foregroundStyle(Palette.muted).lineLimit(1)
-                }
-                Spacer(minLength: 0)
+            HStack(spacing: 2) {
+                label
                 SnapshotSwitch(isOn: isOn)
             }
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
         .frame(height: 48)
         .disabled(disabled)
@@ -6936,20 +7053,6 @@ private struct CompactSleepCard: View {
                     .foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 1)
-            Menu {
-                Button("Usuń zgodę macOS", role: .destructive) {
-                    model.removeSleepConfiguration()
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.brand(size: 10, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-            }
-            .menuStyle(.borderlessButton)
-            .frame(width: 16)
-            .help("Usuń zgodę do przełączania blokady uśpienia")
-            .snapshotFallback { Image(systemName: "ellipsis.circle").foregroundStyle(Palette.muted) }
-
             Toggle(
                 "",
                 isOn: Binding(
@@ -6958,11 +7061,12 @@ private struct CompactSleepCard: View {
                 )
             )
             .labelsHidden()
+            .accessibilityLabel("Nie usypiaj")
             .toggleStyle(SwitchToggleStyle(tint: Palette.action))
             .controlSize(.small)
             .snapshotFallback { SnapshotSwitch(isOn: model.sleep.mode.isPreventingSleep) }
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, 11)
         .frame(maxWidth: .infinity)
         .frame(height: 48)
         .disabled(model.isWorking)
@@ -7005,10 +7109,20 @@ private struct SnapshotSwitch: View {
     let isOn: Bool
 
     var body: some View {
-        Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: 20))
-            .foregroundStyle(isOn ? Palette.strong : Palette.muted)
-            .frame(width: 32, height: 22)
+        let control = Toggle("", isOn: .constant(isOn))
+            .labelsHidden()
+            .toggleStyle(SwitchToggleStyle(tint: Palette.action))
+            .controlSize(.small)
+            .tint(Palette.action)
+            .environment(\.colorScheme, .dark)
+        if let image = renderNativeControls(control, size: NSSize(width: 44, height: 22)) {
+            Image(decorative: image, scale: 2)
+        } else {
+            Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 20))
+                .foregroundStyle(isOn ? Palette.strong : Palette.muted)
+                .frame(width: 44, height: 22)
+        }
     }
 }
 
@@ -7133,8 +7247,8 @@ private struct SystemMetric: View {
 private struct InstrumentDivider: View {
     var body: some View {
         Rectangle()
-            .fill(Palette.line.opacity(0.72))
-            .frame(height: 1)
+            .fill(Palette.ink.opacity(0.39))
+            .frame(height: 0.6)
             .padding(.horizontal, 14)
     }
 }
@@ -7672,16 +7786,28 @@ private extension PulseModel {
     static func snapshotFixture(_ screen: String) -> PulseModel {
         let model = PulseModel()
         let now = Date()
-        let downloads: [Double] = (0..<30).map { (index: Int) -> Double in
-            let wave = sin(Double(index) * 0.42) * 3_000_000.0
-            let variation = Double((index * 17) % 5) * 300_000.0
-            return 7_000_000.0 + wave + variation
+        let downloads: [Double] = [12, 10.1, 11.6, 8, 8.6, 7.1, 9.8, 8.4, 10.1, 12.8, 11.3,
+                                   14, 14.8, 13.2, 16, 18.4, 13, 14.6, 12.1, 14.4, 15, 13.1,
+                                   15.9, 14, 16.3, 10, 11.5, 19, 16.2, 15.8, 17].map { $0 * 1_000_000 }
+        let uploads = downloads.indices.map { index in
+            index == 30 ? 2_310_000.0 : 1_800_000 + sin(Double(index) * 0.91) * 720_000
         }
-        let uploads: [Double] = (0..<30).map { (index: Int) -> Double in 700_000.0 + sin(Double(index) * 0.35) * 400_000.0 }
+        // Deterministic test traffic for a dashboard that has been open for 30 seconds.
+        let busy = screen == "dashboard-busy"
+        let factor = busy ? 75.0 : 1.0
+        let samples = (0...150).map { index -> TrafficChartSample in
+            let i = index / 5
+            let t = Double(index % 5) / 5
+            let jitter = index % 5 == 0 ? 0 : Double((index * 37) % 17 - 8) * 112_000
+            let down = downloads[i] + (downloads[min(30, i + 1)] - downloads[i]) * t + jitter
+            let up = uploads[i] + (uploads[min(30, i + 1)] - uploads[i]) * t - jitter / 4
+            return TrafficChartSample(timestamp: now.addingTimeInterval(Double(index - 150) / 5),
+                                      download: down * factor, upload: up * factor)
+        }
         model.network = NetworkState(
             interfaceName: "en0", monitoredInterfaces: ["en0"], displayName: "Wi-Fi", address: "192.0.2.10",
-            upload: 2_310_000, download: 16_920_000, instantUpload: 2_310_000, instantDownload: 16_920_000,
-            uploadHistory: uploads, downloadHistory: downloads, isConnected: true
+            instantUpload: 2_310_000 * factor, instantDownload: 17_000_000 * factor,
+            recentRates: samples, isConnected: true
         )
         model.wifi = WiFiState(connection: .connected, interfaceName: "en0", networkName: "Studio", rssi: -48)
         let names = ["Xcode", "Safari", "WindowServer", "Szlauch", "node", "Finder", "Mail", "Terminal"]
@@ -7717,14 +7843,14 @@ private extension PulseModel {
         let hours = (0..<24).map { index in
             let date = firstHour.addingTimeInterval(Double(index) * 3600)
             return ForecastHour(
-                time: formatter.string(from: date), date: date, temperature: Double(18 + index % 5),
+                time: formatter.string(from: date), date: date, temperature: Double(6 + index % 5),
                 precipitationProbability: index < 4 ? 70 : 15, precipitation: index < 4 ? 0.8 : 0,
                 windSpeed: 18, windGusts: 36, weatherCode: index < 4 ? 61 : 2
             )
         }
         model.weather = WeatherState(
             mode: .ready, place: WeatherPlace(name: "Warszawa", latitude: 52.23, longitude: 21.01, usesDeviceLocation: false),
-            temperature: 21, apparentTemperature: 18, weatherCode: 61, windSpeed: 18, windGusts: 36,
+            temperature: 6, apparentTemperature: 3, weatherCode: 61, windSpeed: 18, windGusts: 36,
             precipitation: 0.3, hours: hours, outlook: WeatherService.outlook(for: hours, source: .openMeteo), source: .openMeteo
         )
         model.weather.fetchedAt = now
@@ -7736,6 +7862,19 @@ private extension PulseModel {
         model.hotspotDetailsShown = screen == "hotspot"
         model.wifiDetailsShown = screen == "wifi"
         model.personalHotspotName = "Mój iPhone"
+        if busy {
+            model.rateUnit = .kilobytes
+            model.connectionCost = .metered
+            model.wifi = WiFiState(connection: .connected, interfaceName: "en0",
+                                   networkName: "Studio-testowa-siec-bezprzewodowa", rssi: -82)
+            model.vpn = VPNState(mode: .connected, serviceID: nil, serviceName: "Studio testowe Warszawa")
+        } else if screen == "dashboard-idle" {
+            model.vpn = VPNState(mode: .unavailable, serviceID: nil, serviceName: nil)
+            model.network = .initial
+            model.wifi = WiFiState(connection: .poweredOff, interfaceName: nil, networkName: nil, rssi: nil)
+            model.weather = .needsLocation
+            model.sleep = SleepState(mode: .disabled, configured: false)
+        }
         if screen == "weather-loading" {
             model.weather = .loading(source: .openMeteo)
             model.airQuality = nil
@@ -7745,14 +7884,39 @@ private extension PulseModel {
 }
 
 @MainActor
+private func renderNativeControls<Content: View>(_ content: Content, size: NSSize) -> CGImage? {
+    let view = NSHostingView(rootView: content.environment(\.displayScale, 2))
+    view.appearance = NSAppearance(named: .darkAqua)
+    view.frame = NSRect(origin: .zero, size: size)
+    view.layoutSubtreeIfNeeded()
+    guard let bitmap = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2),
+        pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+    ) else { return nil }
+    bitmap.size = view.bounds.size
+    view.cacheDisplay(in: view.bounds, to: bitmap)
+    return bitmap.cgImage
+}
+
+@MainActor
 private func renderPanelSnapshots(to directory: String) throws {
     NSApplication.shared.setActivationPolicy(.prohibited)
     let destination = URL(fileURLWithPath: directory, isDirectory: true)
     try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-    for screen in ["dashboard", "traffic", "processes", "memory", "weather", "hotspot", "wifi", "weather-loading"] {
-        let renderer = ImageRenderer(content: SzlauchPanel(model: .snapshotFixture(screen)))
-        renderer.scale = 2
-        guard let cgImage = renderer.cgImage,
+    for screen in ["dashboard", "traffic", "processes", "memory", "weather", "hotspot", "wifi", "weather-loading",
+                   "dashboard-busy", "dashboard-idle"] {
+        let panel = SzlauchPanel(model: .snapshotFixture(screen))
+        let image: CGImage?
+        if CommandLine.arguments.contains("--native-controls") {
+            image = renderNativeControls(panel, size: PanelLayout.popoverSize)
+        } else {
+            let renderer = ImageRenderer(content: panel)
+            renderer.scale = 2
+            image = renderer.cgImage
+        }
+        guard let cgImage = image,
               let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
             throw NSError(domain: "SzlauchSnapshot", code: 1)
         }

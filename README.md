@@ -23,26 +23,26 @@ Aktualizacja z wcześniejszego prototypu `Pulse Bar` jednorazowo przenosi lokaln
   pierwsze uruchomienie zaczyna od 100% opacity, którą można później zmniejszyć
   pionowym gestem na nazwie `Szlauch`.
 - Stały rozmiar panelu: szczegóły przenikają w miejscu, bez resize'u okna ani przeskoku strzałki przy kliknięciu.
-- Dyskretna zębatka obok częstotliwości odczytu grupuje ustawienia użytkowe, w tym start przy logowaniu i zakończenie aplikacji, bez zajmowania miejsca pod danymi.
+- Dyskretna zębatka obok daty grupuje ustawienia użytkowe, w tym start przy logowaniu i zakończenie aplikacji, bez zajmowania miejsca pod danymi.
 - Przy pierwszym uruchomieniu panel otwiera się raz automatycznie, aby potwierdzić, że aplikacja menu bar działa mimo braku ikony w Docku.
-- Kliknięcie napisu `Szlauch` przełącza trzy dopracowane palety: nocną `Śliwkę` (domyślną), zielony `Mech` i morską `Zatokę`. Pobieranie pozostaje chłodne, a wysyłanie ciepłe w każdej palecie; przeciągnięcie w lewo lub prawo reguluje intensywność koloru, a w górę lub dół przezroczystość całego okna.
-- Odczyt sumy aktywnych fizycznych łączy Maca i lokalnego IPv4 bez zewnętrznych usług; panel oznacza ten odczyt jako `TRANSFER · CAŁY MAC` i pokazuje mierzony interfejs, więc Wi-Fi nie jest mylone ze źródłem wszystkich danych. VPN działający na routerze jest widoczny normalnie jako ruch Wi-Fi/Ethernet.
+- Kliknięcie napisu `Szlauch` przełącza trzy dopracowane palety: morską `Zatokę` (domyślna przy pierwszym uruchomieniu), nocną `Śliwkę` i zielony `Mech`. Pobieranie pozostaje chłodne, a wysyłanie ciepłe w każdej palecie; przeciągnięcie w lewo lub prawo reguluje intensywność koloru, a w górę lub dół przezroczystość całego okna.
+- Odczyt sumy aktywnych fizycznych łączy Maca i lokalnego IPv4 bez zewnętrznych usług; panel oznacza ten odczyt jako `Cały Mac` i pokazuje mierzone interfejsy w podpowiedzi, więc Wi-Fi nie jest mylone ze źródłem wszystkich danych. VPN działający na routerze jest widoczny normalnie jako ruch Wi-Fi/Ethernet.
 - Panel i pasek pokazują ten sam bieżący odczyt. Na pasku wysyłanie jest u góry, a pobieranie na dole. Podpowiedź wskazuje oba kierunki.
-- Subtelne wykresy ostatnich 30 sekund są rysowane pod wartościami uploadu i downloadu, bez przecinania cyfr.
+- Wykres `Oscylograf` pokazuje pobieranie i wysyłanie z ostatnich 30 sekund na wspólnej skali. Tylko przy otwartym ekranie głównym aplikacja wykonuje dodatkowe odczyty co 0,2 s na potrzeby wykresu. Nie dolicza ich do historii ruchu. Przerwy w pomiarze pozostają puste.
 - Kliknięcie transferu otwiera wykres. `15 MIN` i `1 H` pokazują próbki co około 5 sekund. Znak `≈` oznacza oszacowanie ruchu z części pierwszej minuty, ponieważ historia bajtów ma rozdzielczość minutową. `DZIŚ` pokazuje średnie z kwadransów, w tym z upływającego kwadransa, maksima tych średnich i bilans całego Maca. W panelu pobieranie jest po lewej, a wysyłanie po prawej. Jednostka jest stała dla panelu i paska: domyślnie `MB/s` (megabajty), alternatywnie `Mb/s` (megabity) lub `KB/s`.
 - Panel pokazuje rzeczywisty stan Wi-Fi, sygnalizuje słaby zasięg i pozwala wybrać sieć z przewijanej listy pobliskich SSID; aktywna sieć jest oznaczona i nie uruchamia ponownego łączenia ani formularza hasła. Przy zmianie sieci Szlauch najpierw korzysta z danych zapamiętanych przez macOS, a o hasło pyta dopiero wtedy, gdy system naprawdę go potrzebuje. Kliknięcie ikony Wi-Fi otwiera bezpośrednio zakładkę Wi-Fi w Ustawieniach systemowych.
-- W `SIECI` można raz ustawić osobisty hotspot telefonu i później przełączać się na niego jednym kliknięciem, bez ręcznego szukania go w Ustawieniach. Szlauch próbuje najpierw sieci zapamiętanej w macOS, a następnie wyszukuje wskazany SSID także jako ukryty. Przy ustawianiu skrótu Szlauch może podpowiedzieć nazwę aktywnego kosztownego Wi-Fi. Zapisuje ją dopiero po kliknięciu `Zapisz`.
-- Przy pierwszym wejściu w `SIECI` aplikacja sama wywołuje systemową zgodę wymaganą przez macOS do odczytu nazw sieci, a gdy zgoda wymaga ręcznej zmiany, prowadzi bezpośrednio do `Usług lokalizacji`.
+- Po kliknięciu nazwy Wi-Fi można raz ustawić osobisty hotspot telefonu i później przełączać się na niego jednym kliknięciem, bez ręcznego szukania go w Ustawieniach. Szlauch próbuje najpierw sieci zapamiętanej w macOS, a następnie wyszukuje wskazany SSID także jako ukryty. Przy ustawianiu skrótu Szlauch może podpowiedzieć nazwę aktywnego kosztownego Wi-Fi. Zapisuje ją dopiero po kliknięciu `Zapisz`.
+- Przy pierwszym otwarciu listy sieci aplikacja sama wywołuje systemową zgodę wymaganą przez macOS do odczytu nazw sieci, a gdy zgoda wymaga ręcznej zmiany, prowadzi bezpośrednio do `Usług lokalizacji`.
 - Kompaktowe użycie CPU i pamięci RAM; kliknięcie rozwija smukły wykres rdzeni oraz osiem procesów zużywających najwięcej CPU/RAM w czytelnej tabeli z zakładkami `Procesor` i `Pamięć`.
 - Na ekranie CPU/RAM nagłówek pokazuje aktualny transfer i skrót `WYKRES`. Na wykresie w tym samym miejscu znajdziesz CPU/RAM i skrót `PROCESY`.
-- Z widoku sieci, wykresu, procesów i historii hotspotu można wrócić klikając pasywne tło panelu albo jawne `WRÓĆ`; przyciski nadal wykonują swoje akcje. Pogoda pozostaje wyjątkiem: `PROGNOZA` rozwija prognozę, a temperatura i ikona pogody otwierają aplikację Pogoda.
-- Data według lokalnej strefy czasowej Maca jest widoczna przy temperaturze, również podczas pobierania prognozy. Pogoda domyślnie dla lokalizacji Maca, z możliwością wyszukania innej miejscowości; pasek pozostaje oszczędny i pokazuje transfer.
+- Z widoku sieci, wykresu, procesów i historii hotspotu można wrócić klikając pasywne tło panelu albo jawne `WRÓĆ`; przyciski nadal wykonują swoje akcje. Pogoda pozostaje wyjątkiem: opis pogody ze strzałką rozwija prognozę, a temperatura i ikona pogody otwierają aplikację Pogoda.
+- Data według lokalnej strefy czasowej Maca jest widoczna w nagłówku obok nazwy aplikacji, również podczas pobierania prognozy. Pogoda domyślnie dla lokalizacji Maca, z możliwością wyszukania innej miejscowości; pasek pozostaje oszczędny i pokazuje transfer.
 - Zwarte rozwinięcie `PROGNOZA` z czterema kafelkami w skali `4 H`, `12 H` lub `24 H` (co 1, 3 lub 6 godzin), zmianą miejscowości i przejściem do aplikacji Pogoda.
 - Rozwinięcie pogody wykorzystuje wolne miejsce na jeden spokojny blok `WARUNKI`: temperaturę odczuwalną pokazuje tylko wtedy, gdy realnie różni się od bieżącej, a wiatr, porywy, opad i jakość powietrza dostają kolor wyłącznie przy wartości wartej uwagi.
 - Trzy darmowe źródła prognozy bez kluczy są zebrane w jednym mikro-menu `ŹRÓDŁO`: automatyczny wybór Open-Meteo, europejski model DWD ICON oraz niezależny MET Norway.
-- Wiersz `HOTSPOT · DZIŚ` pokazuje pobieranie i wysyłanie na połączeniach oznaczonych przez macOS jako kosztowne. `7 DNI` rozwija spokojny przegląd ostatnich siedmiu dni z porównaniem dziennego pobierania; historia jest przechowywana lokalnie przez 31 dni. `Wyzeruj` rozpoczyna pomiar hotspotu od nowa i nie kasuje bilansu Maca.
+- Wiersz `Hotspot` pokazuje pobieranie i wysyłanie na połączeniach oznaczonych przez macOS jako kosztowne. `7 DNI` rozwija spokojny przegląd ostatnich siedmiu dni z porównaniem dziennego pobierania; historia jest przechowywana lokalnie przez 31 dni. `Wyzeruj` rozpoczyna pomiar hotspotu od nowa i nie kasuje bilansu Maca.
 - Włączanie i wyłączanie własnego, zapamiętanego tunelu WireGuard jest jawnie opisane jako `VPN lokalny`: aktywne połączenie ma pierwszeństwo, przy jednym dostępnym tunelu wybór odbywa się automatycznie, a nazwa konkretnej osoby nie jest zaszyta w aplikacji.
-- Przełączenie systemowej blokady sleep: przed jednorazowym systemowym oknem hasła panel wyjaśnia, że hasło odbiera wyłącznie macOS, a nadawana zgoda pozwala tylko włączać i wyłączać blokadę uśpienia. Menu przy przełączniku pozwala później usunąć tę zgodę.
+- Przełączenie systemowej blokady sleep: przed jednorazowym systemowym oknem hasła panel wyjaśnia, że hasło odbiera wyłącznie macOS, a nadawana zgoda pozwala tylko włączać i wyłączać blokadę uśpienia. Zgodę można później usunąć w menu zębatki.
 - Opcjonalne uruchamianie przy logowaniu.
 - Oszczędna praca w tle: przy zamkniętym panelu sekundowy pozostaje wyłącznie licznik transferu, a cięższe odczyty Wi-Fi, systemu i VPN są ograniczone do potrzeb widoku. Szlauch pilnuje jednej działającej instancji; okna developerskiego podglądu nigdy nie dopisują danych do historii.
 
@@ -113,9 +113,9 @@ Prognoza domyślnie pochodzi z automatycznego modelu Open-Meteo. W rozwinięciu 
 
 Sterowanie VPN wymaga zainstalowanego WireGuard i co najmniej jednego tunelu. Szlauch steruje usługą VPN WireGuard zarejestrowaną w macOS, a nie samym oknem aplikacji WireGuard. Na każdym Macu zapamiętuje osobno ostatnio aktywny tunel. Jeśli na komputerze jest kilka tuneli i żaden nie był wcześniej wybrany przez Szlauch, wystarczy raz połączyć właściwy tunel w WireGuard; aplikacja go zapamięta i od tej chwili pozwoli nim sterować z paska, także po zamknięciu aplikacji WireGuard.
 
-Przy pierwszym użyciu `Nie usypiaj` Szlauch prosi macOS o jednorazową zgodę administratora. Tworzy ona ograniczoną regułę tylko dla dwóch poleceń przełączających systemową blokadę uśpienia; aplikacja nie otrzymuje i nie zapisuje hasła. Anulowanie systemowego okna nie jest błędem i nie pozostawia komunikatu w panelu. Zgodę można wycofać z menu `...` przy przełączniku `Nie usypiaj`; macOS poprosi wtedy o autoryzację do usunięcia reguły.
+Przy pierwszym użyciu `Nie usypiaj` Szlauch prosi macOS o jednorazową zgodę administratora. Tworzy ona ograniczoną regułę tylko dla dwóch poleceń przełączających systemową blokadę uśpienia; aplikacja nie otrzymuje i nie zapisuje hasła. Anulowanie systemowego okna nie jest błędem i nie pozostawia komunikatu w panelu. Zgodę można wycofać z menu zębatki przez `Usuń zgodę na blokowanie uśpienia`; macOS poprosi wtedy o autoryzację do usunięcia reguły.
 
-## Typografia i testy 0.4
+## Typografia i testy
 
 Interfejs używa Romie i Roobert. Licencjonowane pliki OTF nie są dołączane do
 publicznego repozytorium. Właściciel licencji może umieścić
@@ -128,6 +128,7 @@ Build bez tych plików używa systemowych fontów macOS.
 SZLAUCH_REQUIRE_BRAND_FONTS=1 ./scripts/build-macos-app.sh
 zsh scripts/test-self.sh
 ./Szlauch.app/Contents/MacOS/Szlauch --snapshot .local/screens
+./Szlauch.app/Contents/MacOS/Szlauch --snapshot .local/native --native-controls
 ```
 
 Build wydawniczy jest optymalizowany (`-O`). Do szybkiej lokalnej kontroli

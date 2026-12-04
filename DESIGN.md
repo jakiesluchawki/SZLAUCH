@@ -2,16 +2,17 @@
 
 ## Layout
 
-- The dashboard starts with the Mac's local date and weather. Wi-Fi,
-  whole-Mac transfer and daily hotspot totals sit together above CPU and RAM.
-  Local controls occupy the bottom row.
-- The date uses Romie at display size with the weekday above it. Temperature,
-  city and the forecast action share the adjacent column. Download and upload
-  each have a tinted plot surface with Polish labels and aligned baselines.
+- Oscylograf keeps the 384 x 472 pt panel. The Romie wordmark, local weekday
+  and date, and gear form one header. A single weather row separates the
+  system Weather shortcut (icon and temperature) from the forecast action.
+- Place whole-Mac transfer below the Wi-Fi row. Align the two rates above a
+  shared, linear 30-second plot. Match arrows, units, traces and endpoint dots.
+  Leave gaps in measurements blank. Daily hotspot totals, segmented CPU/RAM
+  meters and local controls follow in that order.
 - Hairline separators and spacing establish hierarchy in the default surface;
   details share the same outer glass surface, without a stack of outlined cards.
-- Main navigation actions (`PROGNOZA`, `SIECI`, `7 DNI`, `WRÓĆ`) are inline
-  labels with chevrons, not capsule buttons.
+- Forecast text, Wi-Fi name, `7 DNI` and `WRÓĆ` are inline actions with
+  chevrons, not capsule buttons.
 - Expansion replaces supporting content in the same panel; the return action
   is always labelled `WRÓĆ`.
 - Detail screens retain an analytical handoff: process details keep an inline
@@ -30,13 +31,13 @@
 
 ## Information Language
 
-- `TRANSFER · CAŁY MAC` identifies rates aggregated over physical external
+- `Cały Mac` identifies rates aggregated over physical external
   interfaces such as Wi-Fi or Ethernet.
 - `VPN lokalny` is reserved for a WireGuard service controlled on this Mac.
   A router-side tunnel may affect transfer but is not a local toggle.
 - `Nie usypiaj` describes the active prevention action, rather than suggesting
   that sleep itself is enabled.
-- `HOTSPOT · DZIŚ` reports measured metered traffic without implying a plan
+- `Hotspot` reports today's measured metered traffic without implying a plan
   limit; its inline history shows downloaded and uploaded values by day.
 - `HOTSPOT OSOBISTY` is a saved connection shortcut, distinct from measured
   hotspot traffic and honest about whether the phone is currently available.
@@ -49,8 +50,8 @@
   Romie Regular for the wordmark and short detail headings. Keep tabular digits.
 - Font binaries are ignored local build inputs, not public source assets.
   System sans/serif fallback is intentional for source builds without fonts.
-- Compact supporting labels remain at least 9.5 pt; technical monospaced axis
-  labels may use 9 pt. Main readouts separate a large value from its quiet unit.
+- The smallest status and axis labels use 9 pt. Main readouts separate
+  a large value from its quiet unit. Long VPN labels have a tooltip.
 - The instrument panel always uses its authored dark appearance, even when
   macOS is in Light Mode; system appearance must never turn labels black on
   the dark Zgrywa palettes.
@@ -62,9 +63,9 @@
 ## Color
 
 - The user cycles three authored palettes; never generate random combinations:
-  `Śliwka` (`#17141C`, `#241D2C`, `#B59AF7`) is the default instrument mood,
-  `Mech` (`#111915`, `#17231D`, `#33E982`) is natural, `Zatoka`
-  (`#0E171A`, `#14252A`, `#41D2C2`) is cool.
+  `Zatoka` (`#03191D`, `#073C42`, `#00F79C`) is the default for new users,
+  with cyan download and apricot upload. Preserve existing choices of
+  `Śliwka` (`#17141C`, `#241D2C`, `#B59AF7`) or `Mech` (`#111915`, `#17231D`, `#33E982`).
 - `strong`, `action` and metric fills derive from each palette accent.
 - Transfer preserves semantic temperature: download is a cool cyan/teal trace
   and upload is a warm apricot trace in every palette.
@@ -86,7 +87,7 @@
   noteworthy. Forecast providers live in one compact source menu.
 - Long analytical content scrolls inside the fixed middle area while the
   header remains stationary.
-- Utility actions live in a small gear menu after the refresh cadence; they
+- Utility actions live in a small gear menu after the date; they
   never compete with measurements at the bottom of the panel.
 - Clicking `Szlauch` rotates the palette; horizontal dragging changes color
   intensity and vertical dragging changes panel opacity.
@@ -97,8 +98,8 @@
 
 ## Detail Density
 
-- Transfer gives the linear chart 132 pt, five Y levels and stable units.
-  Sparklines stay below values and never cross the typography.
+- Transfer details give the linear chart 132 pt, five Y levels and stable units.
+  The dashboard uses three Y levels, with the unit shown beside both rates.
 - System uses a full-width ranking with Processor/Memory tabs, explicit entry
   from each dashboard metric, eight processes and thin per-core meters.
 - Hotspot has a dedicated seven-day table, without repeated Wi-Fi/CPU cards.
@@ -112,7 +113,8 @@
 ## Visual Verification
 
 `--snapshot <directory>` renders fixture-based layouts without polling, saving
-measurements or changing connections. The portable renderer uses an opaque
-surface and state icons/text for AppKit controls it cannot rasterize.
+measurements or changing connections. Include the busy and idle dashboards.
+The portable renderer uses an opaque surface and embeds native switch images.
+Add `--native-controls` to capture the entire view via AppKit instead.
 These are layout/type previews, not a substitute for testing native glass,
 menus, toggles, scrolling and popover positioning in the application.

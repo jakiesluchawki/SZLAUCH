@@ -1,6 +1,6 @@
 # Lore Index
 
-> Auto-generated on 2026-12-04 23:50. Do not edit manually.
+> Auto-generated on 2026-12-05 00:30. Do not edit manually.
 > Use `lore_generate-index` tool to regenerate.
 
 Quick reference for task dependencies, status, and ADR relationships.
@@ -9,7 +9,7 @@ Quick reference for task dependencies, status, and ADR relationships.
 
 | Active | Blocked | Backlog | Completed | ADRs |
 |:------:|:-------:|:-------:|:---------:|:----:|
-| 0 | 0 | 1 | 5 | 1 |
+| 0 | 0 | 1 | 6 | 1 |
 
 ## Dependency Graph
 
@@ -21,6 +21,7 @@ flowchart LR
         T0004["0004: Show the local date and i..."]
         T0005["0005: Audit the 0.5.0 dashboard..."]
         T0006["0006: Compact matte panel and f..."]
+        T0007["0007: Restore brand type, palet..."]
     end
     subgraph Backlog
         T0003["0003: Complete native and cross..."]
@@ -44,6 +45,7 @@ flowchart LR
 | 0004 | [Show the local date and improve das...](lore/1-tasks/archive/0004_FEATURE_date-and-dashboard-flow.md) | FEATURE | completed | — | — | — |
 | 0005 | [Audit the 0.5.0 dashboard and corre...](lore/1-tasks/archive/0005_FEATURE_dashboard-audit.md) | FEATURE | completed | — | — | — |
 | 0006 | [Compact matte panel and forecast re...](lore/1-tasks/archive/0006_FEATURE_compact-panel/README.md) | FEATURE | completed | — | — | — |
+| 0007 | [Restore brand type, palette selecti...](lore/1-tasks/archive/0007_FIX_brand-and-traces.md) | FIX | completed | — | — | — |
 
 ## Architecture Decision Records
 

@@ -42,8 +42,8 @@
 
 ## Type And Contrast
 
-- Use Roobert for the wordmark, headlines and interface. Set primary rates
-  in 25 pt SF Rounded with tabular digits, scaling only for very long values.
+- Use Romie Regular for the 20 pt wordmark and 17 pt detail headings.
+  Use Roobert for text, scales and readings, including 25 pt bold rates.
 - Font binaries are ignored local build inputs, not public source assets.
   System sans fallback is intentional for source builds without fonts.
 - The smallest status and axis labels use 9 pt. Main readouts separate
@@ -85,8 +85,9 @@
   header remains stationary.
 - Utility actions live in a small gear menu after the date; they
   never compete with measurements at the bottom of the panel.
-- Clicking `Szlauch` rotates the palette; horizontal dragging changes color
-  intensity and vertical dragging changes panel opacity.
+- Choose a named palette in the gear menu or click `Szlauch` to rotate.
+  Horizontal dragging changes intensity and vertical dragging changes
+  panel opacity. The preview remembers its own appearance independently.
 - A new installation and the first launch after the contrast migration start
   at 100 percent window opacity. Later user adjustments remain persistent.
 - System authorization is requested only at the point of action, with plain
@@ -96,6 +97,11 @@
 
 - Transfer details give the linear chart 92 pt, five Y levels and stable units.
   The dashboard uses three Y levels, with the unit shown beside both rates.
+- Keep the axis gutter fixed. Scroll the visible 30-second trace with up to
+  ten rolling one-second readings per second. Interpolate between measured
+  points without overshoot, not across gaps. Respect Reduce Motion.
+  The 15-minute and hour views retain one-second samples. The day chart
+  draws five-minute averages as steps, not instantaneous readings.
 - System uses a full-width ranking with Processor/Memory tabs, explicit entry
   from each dashboard metric, eight processes and thin per-core meters.
 - Hotspot has a dedicated seven-day table, without repeated Wi-Fi/CPU cards.

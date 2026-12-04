@@ -1,4 +1,23 @@
-# Design QA: Szlauch 0.6.1 | Compact
+# Design QA: Szlauch 0.6.2 | Brand and traces
+
+- Reviewed 2x SwiftUI fixtures for Zatoka, Mech and Śliwka. Romie Regular
+  sets the title and view headings. The readouts and axes use Roobert.
+  A native-controls pass exposed a clipped back label in Transfer and
+  a clipped seven-digit KB/s tick. Both fit on the second pass.
+- The offscreen AppKit test covers a full cycle of three palette clicks,
+  isolated horizontal and vertical drags, navigation and editing in the
+  forecast. It passed in the optimized bundle on the build Mac and in
+  the copy in Downloads on the MacBook Pro M2. Font registration passed
+  on both; all 14 self-test suites passed on the build Mac.
+- Regression fixtures check a 30-second trace with 301 endpoints, extrema
+  and gaps in the path, duration-weighted legacy history, and small ticks
+  down to 0.00025 MB/s. No physical frame-rate measurement.
+- The laptop launched the separate preview. The fixtures are 632 x 700 px
+  at 2x (316 x 350 pt). With the laptop display asleep, WindowServer reported
+  286 x 316 for the new window and 316 x 350 for the older one. Final
+  onscreen dimensions after display wake remain unverified.
+
+## Szlauch 0.6.1 | Compact
 
 The owner's revised brief supersedes the earlier concept: replace the whole
 reflective treatment, shrink the physical window, let a second click on the

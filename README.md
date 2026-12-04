@@ -25,11 +25,11 @@ Aktualizacja z wcześniejszego prototypu `Pulse Bar` jednorazowo przenosi lokaln
 - Stały rozmiar panelu: szczegóły przenikają w miejscu, bez resize'u okna ani przeskoku strzałki przy kliknięciu.
 - Dyskretna zębatka obok daty grupuje ustawienia użytkowe, w tym start przy logowaniu i zakończenie aplikacji, bez zajmowania miejsca pod danymi.
 - Przy pierwszym uruchomieniu panel otwiera się raz automatycznie, aby potwierdzić, że aplikacja menu bar działa mimo braku ikony w Docku.
-- Kliknięcie napisu `Szlauch` przełącza trzy dopracowane palety: morską `Zatokę` (domyślna przy pierwszym uruchomieniu), nocną `Śliwkę` i zielony `Mech`. Pobieranie pozostaje chłodne, a wysyłanie ciepłe w każdej palecie; przeciągnięcie w lewo lub prawo reguluje intensywność koloru, a w górę lub dół przezroczystość całego okna.
+- Kliknięcie napisu `Szlauch` lub wybór `Paleta` w menu zębatki przełącza między trzema paletami: `Zatoka` (domyślna), `Śliwka` i `Mech`. Pobieranie pozostaje chłodne, a wysyłanie ciepłe. Przeciągnięcie nazwy w lewo lub prawo reguluje intensywność koloru, a w górę lub dół przezroczystość całego okna.
 - Odczyt sumy aktywnych fizycznych łączy Maca i lokalnego IPv4 bez zewnętrznych usług; panel oznacza ten odczyt jako `Cały Mac` i pokazuje mierzone interfejsy w podpowiedzi, więc Wi-Fi nie jest mylone ze źródłem wszystkich danych. VPN działający na routerze jest widoczny normalnie jako ruch Wi-Fi/Ethernet.
 - Panel i pasek pokazują ten sam bieżący odczyt. Na pasku wysyłanie jest u góry, a pobieranie na dole. Podpowiedź wskazuje oba kierunki.
-- Wykres `Oscylograf` pokazuje pobieranie i wysyłanie z ostatnich 30 sekund na wspólnej skali. Tylko przy otwartym ekranie głównym aplikacja wykonuje dodatkowe odczyty co 0,2 s na potrzeby wykresu. Nie dolicza ich do historii ruchu. Przerwy w pomiarze pozostają puste.
-- Kliknięcie transferu otwiera wykres. `15 MIN` i `1 H` pokazują próbki co około 5 sekund. Znak `≈` oznacza oszacowanie ruchu z części pierwszej minuty, ponieważ historia bajtów ma rozdzielczość minutową. `DZIŚ` pokazuje średnie z kwadransów, w tym z upływającego kwadransa, maksima tych średnich i bilans całego Maca. W panelu pobieranie jest po lewej, a wysyłanie po prawej. Jednostka jest stała dla panelu i paska: domyślnie `MB/s` (megabajty), alternatywnie `Mb/s` (megabity) lub `KB/s`.
+- Wykres `Oscylograf` pokazuje pobieranie i wysyłanie z ostatnich 30 sekund na wspólnej skali. Na otwartym ekranie głównym odświeża się do 10 razy na sekundę. Każdy punkt pokazuje prędkość z ostatniej sekundy. Dodatkowe odczyty nie zwiększają liczników ruchu. Przerwy w pomiarze pozostają puste.
+- Kliknięcie transferu otwiera wykres. `15 min` i `1 h` pokazują nowe próbki co sekundę. Starsze próbki pięciosekundowe zachowują swoją wagę w średniej. Znak `≈` oznacza oszacowanie ruchu z części pierwszej minuty, ponieważ historia bajtów ma rozdzielczość minutową. `Dziś` pokazuje średnie z kolejnych pięciu minut, w tym z bieżącego przedziału, maksima tych średnich i bilans całego Maca. W panelu pobieranie jest po lewej, a wysyłanie po prawej. Jednostka jest stała dla panelu i paska: domyślnie `MB/s` (megabajty), alternatywnie `Mb/s` (megabity) lub `KB/s`.
 - Panel pokazuje rzeczywisty stan Wi-Fi, sygnalizuje słaby zasięg i pozwala wybrać sieć z przewijanej listy pobliskich SSID; aktywna sieć jest oznaczona i nie uruchamia ponownego łączenia ani formularza hasła. Przy zmianie sieci Szlauch najpierw korzysta z danych zapamiętanych przez macOS, a o hasło pyta dopiero wtedy, gdy system naprawdę go potrzebuje. Kliknięcie ikony Wi-Fi otwiera bezpośrednio zakładkę Wi-Fi w Ustawieniach systemowych.
 - Po kliknięciu nazwy Wi-Fi można raz ustawić osobisty hotspot telefonu i później przełączać się na niego jednym kliknięciem, bez ręcznego szukania go w Ustawieniach. Szlauch próbuje najpierw sieci zapamiętanej w macOS, a następnie wyszukuje wskazany SSID także jako ukryty. Przy ustawianiu skrótu Szlauch może podpowiedzieć nazwę aktywnego kosztownego Wi-Fi. Zapisuje ją dopiero po kliknięciu `Zapisz`.
 - Przy pierwszym otwarciu listy sieci aplikacja sama wywołuje systemową zgodę wymaganą przez macOS do odczytu nazw sieci, a gdy zgoda wymaga ręcznej zmiany, prowadzi bezpośrednio do `Usług lokalizacji`.
@@ -117,7 +117,7 @@ Przy pierwszym użyciu `Nie usypiaj` Szlauch prosi macOS o jednorazową zgodę a
 
 ## Typografia i testy
 
-Panel używa Roobert i cyfr SF Rounded. Licencjonowane pliki OTF nie są dołączane do
+Nazwa i tytuły widoków używają Romie, a liczby i etykiety Roobert. Licencjonowane pliki OTF nie są dołączane do
 publicznego repozytorium. Właściciel licencji może umieścić
 `Romie-Regular.otf`, `Roobert-Regular.otf` i `Roobert-Bold.otf` w
 `.local/brand-fonts/` albo wskazać katalog przez `SZLAUCH_FONT_DIR`.
@@ -132,7 +132,7 @@ zsh scripts/test-self.sh
 ./Szlauch.app/Contents/MacOS/Szlauch --snapshot .local/native --native-controls
 ```
 
-Test `--self-test-panel` wysyła kliknięcia do własnego okna z danymi testowymi poza ekranem. Uruchom go w sesji graficznej macOS. Samo `--preview-window` otwiera okno podglądu bez drugiego licznika w pasku menu i bez zapisywania historii pomiarów. Zamknij je krzyżykiem albo skrótem Cmd+W.
+Test `--self-test-panel` wysyła kliknięcia i przeciągnięcia do własnego okna z danymi testowymi poza ekranem. Uruchom go w sesji graficznej macOS. Samo `--preview-window` otwiera okno podglądu bez drugiego licznika w pasku menu. Podgląd zapamiętuje własny wygląd, ale nowe pomiary zachowuje tylko w pamięci. Zamknij go krzyżykiem albo skrótem Cmd+W.
 
 Build wydawniczy jest optymalizowany (`-O`). Do szybkiej lokalnej kontroli
 można ustawić `SZLAUCH_OPTIMIZATION=-Onone`.

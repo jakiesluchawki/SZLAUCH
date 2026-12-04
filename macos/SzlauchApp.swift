@@ -45,9 +45,8 @@ private enum BrandFonts {
 }
 
 private extension Font {
-    static func brand(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
-        if design == .monospaced { return .system(size: max(9, size), weight: weight, design: design) }
-        return Font(BrandFonts.interface(size: max(9.5, size), bold: weight == .bold || weight == .semibold))
+    static func brand(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        Font(BrandFonts.interface(size: max(9.5, size), bold: weight == .bold || weight == .semibold))
     }
 }
 
@@ -176,9 +175,14 @@ private struct PulseTheme: Equatable {
         }
     }
 
-    static let storageKey = "appearance-v2.palette"
-    static let intensityStorageKey = "appearance-v2.intensity"
-    static let opacityStorageKey = "appearance-v2.opacity"
+    // The preview and installed app share a bundle ID, but not appearance choices.
+    private static let keyPrefix: String = {
+        if CommandLine.arguments.contains("--self-test-panel") { return "test.\(UUID().uuidString)." }
+        return RuntimeMode.isPreview && !RuntimeMode.isSnapshot ? "preview." : ""
+    }()
+    static let storageKey = keyPrefix + "appearance-v2.palette"
+    static let intensityStorageKey = keyPrefix + "appearance-v2.intensity"
+    static let opacityStorageKey = keyPrefix + "appearance-v2.opacity"
     static let defaultIntensity = 0.65
     static let minimumIntensity = 0.18
     static let maximumIntensity = 1.0
@@ -401,7 +405,6 @@ private struct NetworkState {
     let address: String
     let instantUpload: Double
     let instantDownload: Double
-    let recentRates: [TrafficChartSample]
     let isConnected: Bool
 
     static let initial = NetworkState(
@@ -411,7 +414,6 @@ private struct NetworkState {
         address: "—",
         instantUpload: 0,
         instantDownload: 0,
-        recentRates: [],
         isConnected: false
     )
 }
@@ -775,11 +777,12 @@ private struct HotspotDayUsage: Identifiable {
 }
 
 private struct TrafficRateSample: Codable, Identifiable {
-    static let interval: TimeInterval = 5
-
     let timestamp: Date
     let download: Double
     let upload: Double
+    // Older history contains five-second averages without an explicit duration.
+    var duration: TimeInterval? = nil
+    var measuredSeconds: TimeInterval { duration ?? 5 }
 
     var id: Date { timestamp }
 }
@@ -800,7 +803,7 @@ private enum TrafficRange: String, CaseIterable, Identifiable {
     var bucketDuration: TimeInterval {
         switch self {
         case .quarterHour, .hour: return 60
-        case .today: return 15 * 60
+        case .today: return 5 * 60
         }
     }
 
@@ -834,21 +837,9 @@ private struct TrafficChartSample: Identifiable {
     let download: Double
     let upload: Double
     var intervalEnd: Date? = nil
+    var maximumGap: TimeInterval = liveGap
 
     var id: Date { timestamp }
-
-    static func liveSamples(
-        after previous: [TrafficChartSample], intermediate: [TrafficChartSample],
-        at timestamp: Date, download: Double, upload: Double
-    ) -> [TrafficChartSample] {
-        let start = timestamp.addingTimeInterval(-liveDuration)
-        var samples = previous.filter { $0.timestamp >= start && $0.timestamp < timestamp }
-        for sample in intermediate where sample.timestamp >= start && sample.timestamp < timestamp {
-            if sample.timestamp > (samples.last?.timestamp ?? .distantPast) { samples.append(sample) }
-        }
-        samples.append(TrafficChartSample(timestamp: timestamp, download: download, upload: upload))
-        return samples
-    }
 
     // Each intermediate point is a rolling one-second rate, never an accounting delta.
     static func rate(from prior: InterfaceCounter, to next: InterfaceCounter) -> TrafficChartSample? {
@@ -865,6 +856,26 @@ private struct TrafficChartSample: Identifiable {
             upload += Double(value.outgoingBytes - old.outgoingBytes)
         }
         return TrafficChartSample(timestamp: next.timestamp, download: download / duration, upload: upload / duration)
+    }
+}
+
+// Only the little plot observes subsecond reads. Menu, cards and byte accounting stay at 1 Hz.
+private final class LiveTrace: ObservableObject {
+    static let frequency = 10
+    static let interval = 1.0 / Double(frequency)
+    @Published private(set) var samples: [TrafficChartSample] = []
+
+    func append(_ sample: TrafficChartSample) {
+        let age = sample.timestamp.timeIntervalSince(samples.last?.timestamp ?? .distantPast)
+        guard age > 0 else { return }
+        let cutoff = sample.timestamp.addingTimeInterval(-TrafficChartSample.liveDuration)
+        var points = age > TrafficChartSample.liveGap ? [] : Array(samples.drop { $0.timestamp < cutoff })
+        points.append(sample)
+        samples = points
+    }
+
+    func clear() {
+        if !samples.isEmpty { samples = [] }
     }
 }
 
@@ -935,7 +946,8 @@ private struct TrafficWindow {
                     TrafficChartSample(
                         timestamp: $0.timestamp,
                         download: $0.download,
-                        upload: $0.upload
+                        upload: $0.upload,
+                        maximumGap: max(TrafficChartSample.liveGap, $0.measuredSeconds * 1.5)
                     )
                 }
         }
@@ -947,9 +959,16 @@ private struct TrafficWindow {
             averageDownload = Double(totals.download) / elapsed
             averageUpload = Double(totals.upload) / elapsed
         } else {
-            let sampleCount = max(Double(chartSamples.count), 1)
-            averageDownload = chartSamples.map(\.download).reduce(0, +) / sampleCount
-            averageUpload = chartSamples.map(\.upload).reduce(0, +) / sampleCount
+            // Account for timer jitter and mixed one- and five-second records.
+            var measured = 0.0, download = 0.0, upload = 0.0
+            for sample in rateHistory.samples where sample.timestamp > start && sample.timestamp <= now {
+                let seconds = min(sample.measuredSeconds, sample.timestamp.timeIntervalSince(start))
+                measured += seconds
+                download += sample.download * seconds
+                upload += sample.upload * seconds
+            }
+            averageDownload = measured > 0 ? download / measured : 0
+            averageUpload = measured > 0 ? upload / measured : 0
         }
         return TrafficWindow(
             chartSamples: chartSamples,
@@ -1917,21 +1936,17 @@ private enum RateFormatter {
     }
 
     static func axisValue(_ bytesPerSecond: Double, unit: RateDisplayUnit) -> String {
-        if bytesPerSecond < 1 {
-            return "0"
-        }
+        // A quarter of the minimum 1 KB/s range is 0.00025 MB/s.
+        let value: Double
         switch unit {
-        case .kilobytes:
-            return number(bytesPerSecond / kilobyte)
-        case .megabytes:
-            if bytesPerSecond < 10_000 {
-                return String(format: "%.4f", bytesPerSecond / megabyte)
-                    .replacingOccurrences(of: ".", with: ",")
-            }
-            return megabytes(bytesPerSecond / megabyte)
-        case .megabits:
-            return megabytes(bytesPerSecond * 8 / megabyte)
+        case .kilobytes: value = bytesPerSecond / kilobyte
+        case .megabytes: value = bytesPerSecond / megabyte
+        case .megabits: value = bytesPerSecond * 8 / megabyte
         }
+        var label = String(format: "%.5f", value)
+        while label.last == "0" { label.removeLast() }
+        if label.last == "." { label.removeLast() }
+        return label.replacingOccurrences(of: ".", with: ",")
     }
 
     static func selfTestFailures() -> [String] {
@@ -1948,9 +1963,9 @@ private enum RateFormatter {
         if detailed(1_000_000, unit: .megabits) != "8,00 Mb/s" {
             failures.append("przeliczenie megabajtów na megabity jest niepoprawne")
         }
-        let lowScale = [0.0, 500, 1000, 1500, 2000].map { axisValue($0, unit: .megabytes) }
-        if Set(lowScale).count != lowScale.count || lowScale[1] != "0,0005" {
-            failures.append("powtórzone etykiety na osi małego transferu w MB/s")
+        let lowScale = [0.0, 250, 500, 750, 1000].map { axisValue($0, unit: .megabytes) }
+        if lowScale != ["0", "0,00025", "0,0005", "0,00075", "0,001"] {
+            failures.append("niedokładne etykiety na osi małego transferu w MB/s")
         }
         return failures
     }
@@ -2422,9 +2437,11 @@ private enum TrafficHistoryStore {
     static func record(
         _ routes: [TrafficRoute: TrafficTotals],
         in history: TrafficHistoryState,
-        now: Date
+        now: Date,
+        persisting: Bool = true
     ) -> TrafficHistoryState {
         let updated = adding(routes, to: history, now: now)
+        guard persisting else { return updated }
         let defaults = UserDefaults.standard
         let savedAt = defaults.object(forKey: savedAtKey) as? Date ?? .distantPast
         if now < savedAt || now.timeIntervalSince(savedAt) >= saveInterval {
@@ -2546,15 +2563,15 @@ private enum TrafficHistoryStore {
         let first = dailyWindow(at: 60)
         if first.maximumDownload != 1_000_000 || first.maximumUpload != 10_000 ||
             first.maximumDownload != first.averageDownload {
-            failures.append("pierwsza minuta jest dzielona przez cały kwadrans")
+            failures.append("pierwsza minuta jest dzielona przez całe 5 minut")
         }
         let boundary = dailyWindow(at: 900)
-        if boundary.chartSamples.count != 2 || boundary.chartSamples.first?.download != 60_000_000.0 / 900 {
-            failures.append("próbka z 00:15 zmienia poprzedni kwadrans")
+        if boundary.chartSamples.count != 4 || boundary.chartSamples.first?.download != 60_000_000.0 / 300 {
+            failures.append("próbka z 00:15 zmienia poprzedni przedział")
         }
         let partial = dailyWindow(at: 960)
         if partial.maximumDownload != 2_000_000 || partial.totals.download != 180_000_000 {
-            failures.append("błędna prędkość w niepełnym kwadransie")
+            failures.append("błędna prędkość w niepełnym przedziale")
         }
         let overlap = TrafficWindow.make(
             from: TrafficHistoryState(buckets: [firstMinute, nextQuarter]),
@@ -2654,17 +2671,18 @@ private enum TrafficRateHistoryStore {
     }
 
     static func record(
-        download: Double,
-        upload: Double,
+        _ sample: TrafficRateSample,
         in history: TrafficRateHistoryState,
-        now: Date = Date()
+        persisting: Bool
     ) -> TrafficRateHistoryState {
+        let now = sample.timestamp
         let cutoff = now.addingTimeInterval(-retention)
-        var samples = history.samples.filter { $0.timestamp >= cutoff && $0.timestamp <= now }
-        samples.append(TrafficRateSample(timestamp: now, download: download, upload: upload))
-        let defaults = UserDefaults.standard
-        let savedAt = defaults.object(forKey: savedAtKey) as? Date ?? .distantPast
+        var samples = Array(history.samples.drop { $0.timestamp < cutoff })
+        while let last = samples.last, last.timestamp >= now { samples.removeLast() }
+        samples.append(sample)
         let updated = TrafficRateHistoryState(samples: samples)
+        guard persisting else { return updated }
+        let savedAt = UserDefaults.standard.object(forKey: savedAtKey) as? Date ?? .distantPast
         if now < savedAt || now.timeIntervalSince(savedAt) >= saveInterval {
             persist(updated, now: now)
         }
@@ -3420,13 +3438,11 @@ private final class PulseModel: ObservableObject {
 
     private var priorCounter: InterfaceCounter?
     private var traceCounters: [Int: InterfaceCounter] = [:]
-    private var pendingTrace: [TrafficChartSample] = []
+    let liveTrace = LiveTrace()
     private var needsNetworkMetadata = true
     private var priorCPUCounter: CPUCounter?
     private var priorCoreCounters: [CPUCounter]?
-    private var detailedRateStartedAt: Date?
-    private var detailedRateDownloadBytes: UInt64 = 0
-    private var detailedRateUploadBytes: UInt64 = 0
+
     private var timer: Timer?
     private var secondsSinceVPNRefresh = 0
     private var lastWeatherAttempt = Date.distantPast
@@ -3566,7 +3582,6 @@ private final class PulseModel: ObservableObject {
     func panelDidClose() {
         panelVisible = false
         traceCounters.removeAll()
-        pendingTrace.removeAll()
         processRefreshGeneration += 1
         secondsSinceProcessRefresh = 0
     }
@@ -4086,14 +4101,14 @@ private final class PulseModel: ObservableObject {
             traceCounters.removeAll()
             return
         }
-        // Batch four extra points into the next UI tick. Do not refresh metadata or write history here.
-        for offset in 1...4 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(offset) / 5) { [weak self] in
+        // Each phase measures a full second against its counterpart on the previous tick.
+        for offset in 1..<LiveTrace.frequency {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(offset) * LiveTrace.interval) { [weak self] in
                 guard let self, self.needsLiveTrace, self.priorCounter?.timestamp == baseline.timestamp,
                       let reading = NetworkProbe.captureTrace(reusing: baseline) else { return }
                 if let previous = self.traceCounters.updateValue(reading, forKey: offset),
                    let sample = TrafficChartSample.rate(from: previous, to: reading) {
-                    self.pendingTrace.append(sample)
+                    self.liveTrace.append(sample)
                 }
             }
         }
@@ -4111,13 +4126,11 @@ private final class PulseModel: ObservableObject {
                 address: "—",
                 instantUpload: 0,
                 instantDownload: 0,
-                recentRates: [],
                 isConnected: false
             )
             priorCounter = nil
             traceCounters.removeAll()
-            pendingTrace.removeAll()
-            resetDetailedRateSample()
+            liveTrace.clear()
             return
         }
 
@@ -4146,33 +4159,24 @@ private final class PulseModel: ObservableObject {
             upload = Double(uploadBytes) / seconds
         }
         let elapsed = priorCounter.map { counter.timestamp.timeIntervalSince($0.timestamp) } ?? 0
-        let recentRates: [TrafficChartSample]
         if elapsed > 0, elapsed <= TrafficChartSample.liveGap {
-            recentRates = TrafficChartSample.liveSamples(
-                after: network.recentRates, intermediate: pendingTrace,
-                at: counter.timestamp, download: download, upload: upload
+            liveTrace.append(TrafficChartSample(timestamp: counter.timestamp, download: download, upload: upload))
+            let sample = TrafficRateSample(timestamp: counter.timestamp, download: download, upload: upload, duration: elapsed)
+            trafficRateHistory = TrafficRateHistoryStore.record(
+                sample, in: trafficRateHistory, persisting: RuntimeMode.recordsMeasurements
             )
         } else {
             // Counter deltas still belong in the totals, not in a one-second trace after wake.
-            recentRates = []
+            liveTrace.clear()
+            traceCounters.removeAll()
             upload = 0
             download = 0
         }
         priorCounter = counter
-        pendingTrace.removeAll(keepingCapacity: true)
         scheduleTraceReadings(after: counter)
-        if RuntimeMode.recordsMeasurements {
-            if downloadBytes > 0 || uploadBytes > 0 {
-                trafficHistory = TrafficHistoryStore.record(
-                    routeTotals,
-                    in: trafficHistory,
-                    now: counter.timestamp
-                )
-            }
-            recordDetailedRateSample(
-                downloadBytes: downloadBytes,
-                uploadBytes: uploadBytes,
-                timestamp: counter.timestamp
+        if downloadBytes > 0 || uploadBytes > 0 {
+            trafficHistory = TrafficHistoryStore.record(
+                routeTotals, in: trafficHistory, now: counter.timestamp, persisting: RuntimeMode.recordsMeasurements
             )
         }
 
@@ -4183,45 +4187,8 @@ private final class PulseModel: ObservableObject {
             address: counter.address,
             instantUpload: upload,
             instantDownload: download,
-            recentRates: recentRates,
             isConnected: true
         )
-    }
-
-    private func recordDetailedRateSample(
-        downloadBytes: UInt64,
-        uploadBytes: UInt64,
-        timestamp: Date
-    ) {
-        if let start = detailedRateStartedAt,
-           timestamp < start || timestamp.timeIntervalSince(start) > 2 * TrafficRateSample.interval {
-            resetDetailedRateSample()
-            detailedRateStartedAt = timestamp
-            return
-        }
-        if detailedRateStartedAt == nil {
-            detailedRateStartedAt = timestamp
-        }
-        detailedRateDownloadBytes += downloadBytes
-        detailedRateUploadBytes += uploadBytes
-        guard let startedAt = detailedRateStartedAt else { return }
-        let elapsed = timestamp.timeIntervalSince(startedAt)
-        guard elapsed >= TrafficRateSample.interval else { return }
-        trafficRateHistory = TrafficRateHistoryStore.record(
-            download: Double(detailedRateDownloadBytes) / elapsed,
-            upload: Double(detailedRateUploadBytes) / elapsed,
-            in: trafficRateHistory,
-            now: timestamp
-        )
-        detailedRateStartedAt = timestamp
-        detailedRateDownloadBytes = 0
-        detailedRateUploadBytes = 0
-    }
-
-    private func resetDetailedRateSample() {
-        detailedRateStartedAt = nil
-        detailedRateDownloadBytes = 0
-        detailedRateUploadBytes = 0
     }
 
     private func refreshWiFi() {
@@ -4551,7 +4518,7 @@ private enum RegressionTests {
         }
         check(!RuntimeMode.allowsPersistentMeasurements(arguments: ["Szlauch", "--self-test-navigation"]), "self-tests modify measurement history")
         check(!RuntimeMode.allowsPersistentMeasurements(arguments: ["Szlauch", "--snapshot", "/tmp"]), "snapshots modify measurement history")
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 8.1, weight: .semibold)
+        let font = BrandFonts.interface(size: 8.1, bold: true)
         for unit in RateDisplayUnit.allCases {
             for rate in [0.0, 1, 999, 1_000_000, 12_500_000, 125_000_000, 3_125_000_000, 125_000_000_000] {
                 let value = RateFormatter.menu(rate, unit: unit)
@@ -4574,13 +4541,46 @@ private enum RegressionTests {
         check(TrafficChartSample.rate(from: before, to: reading(30.2, 3_000, index: 2)) == nil, "changed link reused")
         check(TrafficChartSample.rate(from: before, to: reading(30.2, 500)) == nil, "counter reset plotted")
         check(TrafficChartSample.rate(from: before, to: reading(40, 3_000)) == nil, "sleep gap plotted")
-        let rates = TrafficChartSample.liveSamples(
-            after: [TrafficChartSample(timestamp: epoch, download: 9, upload: 3)],
-            intermediate: [trace, trace].compactMap { $0 },
-            at: epoch.addingTimeInterval(31), download: 7, upload: 5
-        )
-        check(rates.count == 2 && rates.first?.timestamp == after.timestamp && rates.last?.download == 7,
+        let live = LiveTrace()
+        live.append(TrafficChartSample(timestamp: epoch, download: 9, upload: 3))
+        if let trace { live.append(trace); live.append(trace) }
+        live.append(TrafficChartSample(timestamp: epoch.addingTimeInterval(31), download: 7, upload: 5))
+        check(live.samples.count == 2 && live.samples.first?.timestamp == after.timestamp && live.samples.last?.download == 7,
               "30 s chart retains expired or duplicate data")
+        for tick in 1...320 {
+            live.append(TrafficChartSample(timestamp: epoch.addingTimeInterval(31 + Double(tick) / 10),
+                                           download: Double(tick), upload: 0))
+        }
+        check(live.samples.count == 301 && live.samples.first?.download == 20, "30 s sample window drift")
+        let old = TrafficRateSample(timestamp: epoch, download: 100, upload: 0)
+        let current = TrafficRateSample(timestamp: epoch.addingTimeInterval(1), download: 700, upload: 120, duration: 1)
+        let mixed = TrafficRateHistoryStore.record(current, in: TrafficRateHistoryState(samples: [old]), persisting: false)
+        let window = TrafficWindow.make(from: .initial, rateHistory: mixed, range: .quarterHour, now: current.timestamp)
+        check(window.averageDownload == 200 && window.averageUpload == 20 && window.maximumDownload == 700,
+              "mixed history does not weight samples by duration")
+        let readings = [(0, 0), (1, 8), (2, 2), (3, 5), (4, 9), (8, 1)].map { second, value in
+            TrafficChartSample(timestamp: epoch.addingTimeInterval(Double(second)), download: Double(value), upload: 0)
+        }
+        let graph = TransferLines(samples: readings, duration: 8, maximum: 10,
+                                  plot: CGRect(x: 0, y: 0, width: 80, height: 10), live: true,
+                                  through: epoch.addingTimeInterval(8).timeIntervalSinceReferenceDate)
+        var moves = 0
+        var peaks: [CGFloat] = []
+        var lastY: CGFloat = 0
+        graph.path(for: \.download).forEach { element in
+            switch element {
+            case .move(let p):
+                lastY = p.y
+                moves += 1
+            case .curve(let p, let a, let b):
+                let bounds = min(lastY, p.y)...max(lastY, p.y)
+                check(bounds.contains(a.y) && bounds.contains(b.y), "curve exceeds measured range")
+                peaks.append(p.y)
+                lastY = p.y
+            default: break
+            }
+        }
+        check(moves == 2 && peaks == [2, 8, 5, 1], "trace bridges gap or misses measured samples")
         check(SystemProbe.applicationName(from: "/usr/bin/node") == "node", "non-app CPU processes omitted")
         check(SystemProbe.applicationName(from: "/Applications/Test.app/Contents/MacOS/Test") == "Test", "app grouping changed")
         let model = PulseModel()
@@ -4823,23 +4823,22 @@ private struct SzlauchPanel: View {
     private var header: some View {
         HStack(spacing: 9) {
             if showsCompactDashboard {
-                HStack(spacing: 6) {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(theme.cta)
-                    Text("Szlauch")
-                        .font(.brand(size: 16, weight: .bold))
-                        .tracking(-0.45)
+                Button(action: cycleTheme) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(theme.cta)
+                        Text("Szlauch")
+                            .font(BrandFonts.heading(20))
+                    }
+                    .foregroundStyle(Palette.ink)
+                    .frame(height: 30)
+                    .contentShape(Rectangle())
                 }
-                .foregroundStyle(Palette.ink)
-                .frame(height: 30)
-                .contentShape(Rectangle())
-                .gesture(appearanceGesture)
-                .accessibilityElement(children: .ignore)
+                .buttonStyle(.plain)
+                .highPriorityGesture(appearanceGesture)
                 .accessibilityLabel("Paleta Szlaucha")
                 .help("Paleta: \(theme.variant.label). Kliknij: następna paleta. Przeciągnij: lewo/prawo kolor, góra/dół przezroczystość.")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { cycleTheme() }
 
                 Spacer(minLength: 2)
                 Text(localDate)
@@ -4853,8 +4852,9 @@ private struct SzlauchPanel: View {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
                         Text("Wróć").font(.brand(size: 11, weight: .medium))
+                            .fixedSize()
                         Text(detailTitle)
-                            .font(.brand(size: 14, weight: .bold))
+                            .font(BrandFonts.heading(17))
                             .foregroundStyle(Palette.ink)
                             .padding(.leading, 5)
                             .layoutPriority(1)
@@ -4876,6 +4876,13 @@ private struct SzlauchPanel: View {
                 if model.trafficDetailsShown || model.systemDetailsShown { analysisShortcut }
             }
             Menu {
+                Picker("Paleta", selection: $selectedTheme) {
+                    ForEach(PulseTheme.Variant.allCases, id: \.rawValue) { variant in
+                        Text(variant.label).tag(variant.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                Divider()
                 Toggle(
                     "Start przy logowaniu",
                     isOn: Binding(
@@ -4933,9 +4940,8 @@ private struct SzlauchPanel: View {
     }
 
     private var appearanceGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
+        DragGesture(minimumDistance: 5)
             .onChanged { value in
-                guard !RuntimeMode.isPreview else { return }
                 if intensityDragOrigin == nil {
                     intensityDragOrigin = theme.intensity
                     opacityDragOrigin = PulseTheme.clampedOpacity(selectedOpacity)
@@ -4962,21 +4968,14 @@ private struct SzlauchPanel: View {
                     break
                 }
             }
-            .onEnded { value in
-                let translation = value.translation
-                let moved = hypot(translation.width, translation.height) > 5
-                let adjusted = appearanceDragAxis != nil
+            .onEnded { _ in
                 intensityDragOrigin = nil
                 opacityDragOrigin = nil
                 appearanceDragAxis = nil
-                if !moved && !adjusted {
-                    cycleTheme()
-                }
             }
     }
 
     private func cycleTheme() {
-        guard !RuntimeMode.isPreview else { return }
         withAnimation(PanelMotion.navigation) {
             selectedTheme = theme.cycled().storedValue
         }
@@ -5046,15 +5045,10 @@ private struct SzlauchPanel: View {
 
     private var liveTransfer: some View {
         let network = model.network
-        let end = network.recentRates.last?.timestamp ?? Date.now
         return Button(action: model.toggleTrafficDetails) {
             VStack(spacing: 4) {
                 transferReadouts
-                TransferChart(
-                    samples: network.recentRates,
-                    start: end.addingTimeInterval(-TrafficChartSample.liveDuration),
-                    end: end, unit: model.rateUnit, liveCaption: network.isConnected ? "Cały Mac" : "Brak łącza"
-                )
+                LiveTransferPlot(trace: model.liveTrace, unit: model.rateUnit, connected: network.isConnected)
             }
             .padding(.vertical, 8)
             .contentShape(Rectangle())
@@ -5141,7 +5135,7 @@ private struct SzlauchPanel: View {
                 .foregroundStyle(Palette.muted)
                 RowChevron()
             }
-            .frame(maxWidth: 98, alignment: .trailing)
+            .frame(maxWidth: showProcesses ? 70 : 98, alignment: .trailing)
             .frame(height: 32)
             .minimumScaleFactor(0.82)
             .contentShape(Rectangle())
@@ -5621,7 +5615,7 @@ private struct DashboardRate: View {
             .foregroundStyle(color)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(String(value[..<split]))
-                    .font(.system(size: 25, weight: .medium, design: .rounded))
+                    .font(.brand(size: 25, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(Palette.ink)
                     .minimumScaleFactor(0.5)
@@ -5938,11 +5932,11 @@ private struct TrafficDetails: View {
                 TrafficRow(title: "Łącznie", download: prefix + MetricFormatter.mobileData(window.totals.download),
                            upload: prefix + MetricFormatter.mobileData(window.totals.upload))
                 TrafficRow(title: "Średnia", download: rate(window.averageDownload), upload: rate(window.averageUpload))
-                TrafficRow(title: range == .today ? "Maks. 15 min" : "Maksimum",
+                TrafficRow(title: range == .today ? "Maks. 5 min" : "Maksimum",
                            download: rate(window.maximumDownload), upload: rate(window.maximumUpload))
             }
             .allowsHitTesting(false)
-            .help("≈ oznacza szacunek dla niepełnej minuty na początku zakresu. Dziś: maksima ze średnich kwadransowych, w tym z bieżącego kwadransa.")
+            .help("≈ oznacza szacunek dla niepełnej minuty na początku zakresu. Dziś: maksima ze średnich pięciominutowych, w tym z bieżącego przedziału.")
 
             InstrumentDivider()
             TodayTrafficSummary(history: model.trafficHistory, activeRoute: model.activeTrafficRoute)
@@ -5974,7 +5968,7 @@ private struct RateUnitPicker: View {
             }
         } label: {
             Text(unit.rawValue)
-                .font(.brand(size: 8.5, weight: .semibold, design: .monospaced))
+                .font(.brand(size: 10, weight: .semibold))
                 .frame(minWidth: 36)
         }
         .menuStyle(.borderlessButton)
@@ -6118,6 +6112,118 @@ private struct CoreUsageMeter: View {
 
 
 
+private struct LiveTransferPlot: View {
+    @ObservedObject var trace: LiveTrace
+    let unit: RateDisplayUnit
+    let connected: Bool
+
+    var body: some View {
+        let end = trace.samples.last?.timestamp ?? .now
+        TransferChart(
+            samples: trace.samples, start: end.addingTimeInterval(-TrafficChartSample.liveDuration),
+            end: end, unit: unit, liveCaption: connected ? "Cały Mac" : "Brak łącza"
+        )
+    }
+}
+
+// Animate the time axis, not the measurements. Only the two lines redraw between samples.
+private struct TransferLines: View, Animatable {
+    let samples: [TrafficChartSample]
+    let duration: TimeInterval
+    let maximum: Double
+    let plot: CGRect
+    let live: Bool
+    var through: TimeInterval
+
+    var animatableData: Double {
+        get { through }
+        set { through = newValue }
+    }
+
+    var body: some View {
+        Canvas { context, _ in
+            func draw(_ key: KeyPath<TrafficChartSample, Double>, color: Color) {
+                let line = path(for: key)
+                let style = StrokeStyle(lineWidth: live ? 1.25 : 1, lineCap: .round, lineJoin: .round)
+                context.stroke(line, with: .color(color), style: style)
+                if live, let tip = line.currentPoint {
+                    let dot = CGRect(x: tip.x - 2, y: tip.y - 2, width: 4, height: 4)
+                    context.fill(Path(ellipseIn: dot), with: .color(color))
+                }
+            }
+            draw(\.download, color: Palette.inbound)
+            draw(\.upload, color: Palette.outbound)
+        }
+    }
+
+    // Limit both tangents to the shallower neighboring slope. At a peak or
+    // trough the tangent is flat, so interpolation cannot invent a new extreme.
+    private static func tangent(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> CGFloat {
+        guard b.x > a.x, c.x > b.x else { return 0 }
+        let left = (b.y - a.y) / (b.x - a.x)
+        let right = (c.y - b.y) / (c.x - b.x)
+        guard left.sign == right.sign else { return 0 }
+        return abs(left) < abs(right) ? left : right
+    }
+
+    func path(for key: KeyPath<TrafficChartSample, Double>) -> Path {
+        let end = Date(timeIntervalSinceReferenceDate: through)
+        let scale = plot.width / max(duration, 1)
+        func point(_ sample: TrafficChartSample) -> CGPoint {
+            CGPoint(x: plot.maxX + sample.timestamp.timeIntervalSince(end) * scale,
+                    y: plot.maxY - min(1, max(0, sample[keyPath: key] / maximum)) * plot.height)
+        }
+
+        var line = Path()
+        var previous: CGPoint?
+        var slope: CGFloat = 0
+        for (index, sample) in samples.enumerated() {
+            var p = point(sample)
+            let gap = index > 0 && sample.timestamp.timeIntervalSince(samples[index - 1].timestamp) > sample.maximumGap
+            if let intervalEnd = sample.intervalEnd {
+                // A daily aggregate is a step across the measured interval, not a point sample.
+                if index == 0 { line.move(to: p) } else { line.addLine(to: p) }
+                line.addLine(to: CGPoint(x: plot.maxX + intervalEnd.timeIntervalSince(end) * scale, y: p.y))
+                continue
+            }
+            guard let prior = previous, !gap else {
+                if p.x > plot.maxX { break }
+                line.move(to: p)
+                line.addLine(to: p)
+                previous = p
+                slope = 0
+                continue
+            }
+            if p.x > plot.maxX {
+                // Reveal just the portion of the newest segment that has scrolled into view.
+                let t = (plot.maxX - prior.x) / (p.x - prior.x)
+                p = CGPoint(x: plot.maxX, y: prior.y + t * (p.y - prior.y))
+            }
+            let dx = (p.x - prior.x) / 3
+            if dx > 0.15 {
+                var nextSlope: CGFloat = 0
+                if index + 1 < samples.count {
+                    let next = samples[index + 1]
+                    if next.timestamp.timeIntervalSince(sample.timestamp) <= next.maximumGap {
+                        nextSlope = Self.tangent(prior, p, point(next))
+                    }
+                }
+                line.addCurve(to: p,
+                              control1: CGPoint(x: prior.x + dx, y: prior.y + dx * slope),
+                              control2: CGPoint(x: p.x - dx, y: p.y - dx * nextSlope))
+                slope = nextSlope
+            } else {
+                // Keep subpixel extrema in dense history without spending work on invisible controls.
+                line.addLine(to: p)
+                slope = 0
+            }
+            if p.x >= plot.maxX { break }
+            previous = p
+        }
+        return line
+    }
+}
+
 private struct TransferChart: View {
     let samples: [TrafficChartSample]
     let start: Date
@@ -6125,23 +6231,21 @@ private struct TransferChart: View {
     let unit: RateDisplayUnit
     var liveCaption: String? = nil
     private var live: Bool { liveCaption != nil }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var scrollAnimation: Animation? {
+        guard live, !reduceMotion, !RuntimeMode.isSnapshot, samples.count > 1,
+              end.timeIntervalSince(samples[samples.count - 2].timestamp) < 2 * LiveTrace.interval else { return nil }
+        return .linear(duration: LiveTrace.interval)
+    }
 
     private var horizontalLevels: [Double] { live ? [1, 0.5, 0] : [1, 0.75, 0.5, 0.25, 0] }
     private var verticalLevels: [Double] { live ? [0, 1] : [0, 1.0 / 3.0, 2.0 / 3.0, 1] }
 
-    private func tick(_ value: Double) -> String {
-        var label = RateFormatter.axisValue(value, unit: unit)
-        if live && label.contains(",") {
-            while label.last == "0" { label.removeLast() }
-            if label.last == "," { label.removeLast() }
-        }
-        return label
-    }
-
     var body: some View {
         let maximum = yMaximum
-        let chars = max(tick(maximum).count, tick(maximum / 2).count)
-        let axisWidth = max(20, CGFloat(chars) * 6 + 7)
+        // Keep the time axis stationary when a new peak needs another digit.
+        let axisWidth: CGFloat = unit == .kilobytes ? 51 : (live ? 43 : 47)
         let top: CGFloat = 7
         let bottom: CGFloat = 16
         GeometryReader { geometry in
@@ -6152,14 +6256,15 @@ private struct TransferChart: View {
                 axes(plot: plot, maximum: maximum)
                 if samples.isEmpty {
                     if !live {
-                        Text("Zbieram próbki co 5 s")
+                        Text("Zbieram próbki co sekundę")
                             .font(.brand(size: 9.5, weight: .medium))
                             .foregroundStyle(Palette.muted)
                             .position(x: plot.midX, y: plot.midY)
                     }
                 } else {
-                    trace(\.download, color: Palette.inbound, maximum: maximum, plot: plot)
-                    trace(\.upload, color: Palette.outbound, maximum: maximum, plot: plot)
+                    TransferLines(samples: samples, duration: end.timeIntervalSince(start), maximum: maximum,
+                                  plot: plot, live: live, through: end.timeIntervalSinceReferenceDate)
+                        .animation(scrollAnimation, value: end)
                 }
             }
         }
@@ -6171,10 +6276,10 @@ private struct TransferChart: View {
     @ViewBuilder
     private func axes(plot: CGRect, maximum: Double) -> some View {
         let labelWidth = plot.minX - 6
-        let font = Font.system(size: 9, weight: .regular)
+        let font = Font.brand(size: 9.5)
         ForEach(horizontalLevels, id: \.self) { level in
             let y = plot.minY + CGFloat(1 - level) * plot.height
-            Text(tick(maximum * level))
+            Text(RateFormatter.axisValue(maximum * level, unit: unit))
                 .font(font).monospacedDigit()
                 .foregroundStyle(Palette.muted)
                 .lineLimit(1)
@@ -6210,71 +6315,12 @@ private struct TransferChart: View {
         }
     }
 
-    @ViewBuilder
-    private func trace(_ key: KeyPath<TrafficChartSample, Double>, color: Color, maximum: Double, plot: CGRect) -> some View {
-        path(for: key, maximum: maximum, in: plot).stroke(color, style: chartStroke)
-        if live, let last = samples.last {
-            let y = plot.maxY - CGFloat(last[keyPath: key] / maximum) * plot.height
-            Circle().fill(color)
-                .frame(width: 4, height: 4)
-                .position(x: plot.maxX, y: y)
-        }
-    }
-
     private var yMaximum: Double {
-        let peak = max(
-            samples.map(\.download).max() ?? 0,
-            samples.map(\.upload).max() ?? 0,
-            1024
-        )
-        let unit = peak >= 1_000_000 ? 1_000_000.0 : 1_000.0
-        let scaled = peak / unit
-        let magnitude = pow(10, floor(log10(max(scaled, 1))))
-        let normalized = scaled / magnitude
-        let nice = normalized <= 1 ? 1.0 : normalized <= 2 ? 2.0 : normalized <= 5 ? 5.0 : 10.0
-        return nice * magnitude * unit
-    }
-
-    private var chartStroke: StrokeStyle {
-        StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round)
-    }
-
-    private func path(
-        for keyPath: KeyPath<TrafficChartSample, Double>,
-        maximum: Double,
-        in plot: CGRect
-    ) -> Path {
-        let duration = max(end.timeIntervalSince(start), 1)
-        func x(_ date: Date) -> CGFloat {
-            let elapsed = min(max(date.timeIntervalSince(start), 0), duration)
-            return plot.minX + CGFloat(elapsed / duration) * plot.width
-        }
-
-        var line = Path()
-        var previousEnd: Date?
-        for sample in samples {
-            let from = x(sample.timestamp)
-            let to = x(sample.intervalEnd ?? sample.timestamp)
-            let normalized = min(max(sample[keyPath: keyPath] / maximum, 0), 1)
-            let y = plot.maxY - CGFloat(normalized) * plot.height
-            let point = CGPoint(x: from, y: y)
-            // Do not interpolate a network trace over sleep or missing measurements.
-            let gap = live ? TrafficChartSample.liveGap : 2 * TrafficRateSample.interval
-            if let previousEnd, sample.timestamp.timeIntervalSince(previousEnd) <= gap {
-                line.addLine(to: point)
-            } else {
-                line.move(to: point)
-                line.addLine(to: point)
-            }
-            if let intervalEnd = sample.intervalEnd {
-                // A daily value describes the entire elapsed interval, not just its start.
-                line.addLine(to: CGPoint(x: to, y: y))
-                previousEnd = intervalEnd
-            } else {
-                previousEnd = sample.timestamp
-            }
-        }
-        return line
+        let peak = samples.reduce(1_000.0) { max($0, $1.download, $1.upload) }
+        let magnitude = pow(10, floor(log10(peak)))
+        let steps: [Double] = [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10]
+        let step = steps.first(where: { $0 * magnitude >= peak }) ?? 10
+        return step * magnitude
     }
 
     private func timeLabel(at fraction: Double) -> String {
@@ -6378,7 +6424,7 @@ private struct CompactMetric: View {
             }
             .frame(height: 3)
             Text(value)
-                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                .font(.brand(size: 12.5, weight: .bold))
                 .monospacedDigit()
                 .foregroundStyle(Palette.ink)
                 .frame(minWidth: 32, alignment: .trailing)
@@ -6763,7 +6809,7 @@ private struct RangeButtonStyle: ButtonStyle {
 private final class RateStatusView: NSView {
     private static let statusFontSize: CGFloat = 10.5
     private static let minimumFontSize: CGFloat = 8.1
-    private static let statusFont = NSFont.monospacedDigitSystemFont(ofSize: statusFontSize, weight: .semibold)
+    private static let statusFont = BrandFonts.interface(size: statusFontSize, bold: true)
     static let statusWidth: CGFloat = ceil(
         ("999 MB/s" as NSString).size(withAttributes: [.font: statusFont]).width + 3
     )
@@ -6801,7 +6847,7 @@ private final class RateStatusView: NSView {
             max(Self.minimumFontSize, Self.statusFontSize * availableWidth / max(naturalWidth, 1))
         )
         return [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: scaledSize, weight: .semibold),
+            .font: BrandFonts.interface(size: scaledSize, bold: true),
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph
         ]
@@ -7123,19 +7169,21 @@ private extension PulseModel {
         // Deterministic test traffic for a dashboard that has been open for 30 seconds.
         let busy = screen == "dashboard-busy"
         let factor = busy ? 75.0 : 1.0
-        let samples = (0...150).map { index -> TrafficChartSample in
-            let i = index / 5
-            let t = Double(index % 5) / 5
-            let jitter = index % 5 == 0 ? 0 : Double((index * 37) % 17 - 8) * 112_000
+        let count = 30 * LiveTrace.frequency
+        for index in 0...count {
+            let i = index / LiveTrace.frequency
+            let t = Double(index % LiveTrace.frequency) * LiveTrace.interval
+            let jitter = sin(t * .pi) * sin(Double(index) * 0.87) * 480_000
             let down = downloads[i] + (downloads[min(30, i + 1)] - downloads[i]) * t + jitter
             let up = uploads[i] + (uploads[min(30, i + 1)] - uploads[i]) * t - jitter / 4
-            return TrafficChartSample(timestamp: now.addingTimeInterval(Double(index - 150) / 5),
-                                      download: down * factor, upload: up * factor)
+            model.liveTrace.append(TrafficChartSample(
+                timestamp: now.addingTimeInterval(Double(index - count) * LiveTrace.interval),
+                download: down * factor, upload: up * factor))
         }
         model.network = NetworkState(
             interfaceName: "en0", monitoredInterfaces: ["en0"], displayName: "Wi-Fi", address: "192.0.2.10",
             instantUpload: 2_310_000 * factor, instantDownload: 17_000_000 * factor,
-            recentRates: samples, isConnected: true
+            isConnected: true
         )
         model.wifi = WiFiState(connection: .connected, interfaceName: "en0", networkName: "Studio", rssi: -48)
         let names = ["Xcode", "Safari", "WindowServer", "Szlauch", "node", "Finder", "Mail", "Terminal"]
@@ -7199,6 +7247,7 @@ private extension PulseModel {
         } else if screen == "dashboard-idle" {
             model.vpn = VPNState(mode: .unavailable, serviceID: nil, serviceName: nil)
             model.network = .initial
+            model.liveTrace.clear()
             model.wifi = WiFiState(connection: .poweredOff, interfaceName: nil, networkName: nil, rssi: nil)
             model.weather = .needsLocation
             model.sleep = SleepState(mode: .disabled, configured: false)
@@ -7257,6 +7306,11 @@ private func renderPanelSnapshots(to directory: String) throws {
 @MainActor
 private func panelInteractionFailures() -> [String] {
     NSApplication.shared.setActivationPolicy(.prohibited)
+    defer {
+        for key in [PulseTheme.storageKey, PulseTheme.intensityStorageKey, PulseTheme.opacityStorageKey] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
     var failures: [String] = []
     let model = PulseModel.snapshotFixture("dashboard")
     let window = PreviewWindow(
@@ -7273,10 +7327,17 @@ private func panelInteractionFailures() -> [String] {
         host.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.08))
     }
-    func click(_ x: CGFloat, _ y: CGFloat) {
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+    func click(_ x: CGFloat, _ y: CGFloat, dragTo target: CGPoint? = nil) {
+        let start = CGPoint(x: x, y: y)
+        var events: [(NSEvent.EventType, CGPoint)] = [(.leftMouseDown, start)]
+        if let target {
+            events.append((.leftMouseDragged, CGPoint(x: (x + target.x) / 2, y: (y + target.y) / 2)))
+            events.append((.leftMouseDragged, target))
+        }
+        events.append((.leftMouseUp, target ?? start))
+        for (type, point) in events {
             guard let event = NSEvent.mouseEvent(
-                with: type, location: NSPoint(x: x, y: PanelLayout.height - y), modifierFlags: [],
+                with: type, location: NSPoint(x: point.x, y: PanelLayout.height - point.y), modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, eventNumber: 1, clickCount: 1, pressure: 1
             ) else { failures.append("No mouse event"); return }
@@ -7286,6 +7347,23 @@ private func panelInteractionFailures() -> [String] {
         settle()
     }
     settle()
+    let original = PulseTheme.selected
+    for step in 1...PulseTheme.Variant.allCases.count {
+        let next = PulseTheme.selected.cycled()
+        click(45, 18)
+        if PulseTheme.selected != next { failures.append("Palette click failed at step \(step)") }
+    }
+    if PulseTheme.selected != original { failures.append("Palette cycle not reversible") }
+    click(32, 18, dragTo: CGPoint(x: 62, y: 18))
+    let adjusted = PulseTheme.selected
+    if adjusted.intensity <= original.intensity || adjusted.variant != original.variant {
+        failures.append("Horizontal drag did not change just the intensity")
+    }
+    click(38, 18, dragTo: CGPoint(x: 38, y: 52))
+    let opacity = UserDefaults.standard.double(forKey: PulseTheme.opacityStorageKey)
+    if !(PulseTheme.minimumOpacity..<PulseTheme.defaultOpacity).contains(opacity) || PulseTheme.selected != adjusted {
+        failures.append("Vertical drag did not change just the opacity")
+    }
     click(224, 52)
     guard model.weatherDetailsShown else { return ["Cannot open forecast at 224,52"] }
     for (x, y) in [(224, 52), (50, 124), (72, 207), (220, 339)] {

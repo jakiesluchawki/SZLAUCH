@@ -131,49 +131,41 @@ private struct PulseTheme: Equatable {
 
         var foundation: Color {
             switch self {
-            case .mech: return Color(hex: 0x111915)
-            case .zatoka: return Color(hex: 0x03191D)
-            case .sliwka: return Color(hex: 0x17141C)
+            case .mech: return Color(hex: 0x171A16)
+            case .zatoka: return Color(hex: 0x16171B)
+            case .sliwka: return Color(hex: 0x19171C)
             }
         }
 
         var surface: Color {
             switch self {
-            case .mech: return Color(hex: 0x17231D)
-            case .zatoka: return Color(hex: 0x073C42)
-            case .sliwka: return Color(hex: 0x241D2C)
-            }
-        }
-
-        var edge: Color {
-            switch self {
-            case .mech: return Color(hex: 0x345344)
-            case .zatoka: return Color(hex: 0x39F5EF)
-            case .sliwka: return Color(hex: 0x534263)
+            case .mech: return Color(hex: 0x1C2A20)
+            case .zatoka: return Color(hex: 0x19212C)
+            case .sliwka: return Color(hex: 0x302336)
             }
         }
 
         var accent: Color {
             switch self {
-            case .mech: return Color(hex: 0x33E982)
-            case .zatoka: return Color(hex: 0x00F79C)
-            case .sliwka: return Color(hex: 0xB59AF7)
+            case .mech: return Color(hex: 0xB6DB89)
+            case .zatoka: return Color(hex: 0x93E0C8)
+            case .sliwka: return Color(hex: 0xCEBAF9)
             }
         }
 
         var download: Color {
             switch self {
-            case .mech: return Color(hex: 0x5DC9F2)
-            case .zatoka: return Color(hex: 0x28EEFF)
-            case .sliwka: return Color(hex: 0x61D1C6)
+            case .mech: return Color(hex: 0x80D4C1)
+            case .zatoka: return Color(hex: 0x92B5FF)
+            case .sliwka: return Color(hex: 0x8ED7DA)
             }
         }
 
         var upload: Color {
             switch self {
-            case .mech: return Color(hex: 0xF09A72)
-            case .zatoka: return Color(hex: 0xFFAF79)
-            case .sliwka: return Color(hex: 0xF2A36E)
+            case .mech: return Color(hex: 0xF2B282)
+            case .zatoka: return Color(hex: 0xFFAB91)
+            case .sliwka: return Color(hex: 0xFFACA8)
             }
         }
 
@@ -265,11 +257,10 @@ private struct PulseTheme: Equatable {
         PulseTheme(variant: variant.next, intensity: intensity)
     }
 
-    private var semanticIntensity: Double { max(intensity, 0.92) }
+    private var semanticIntensity: Double { 0.78 + intensity * 0.22 }
 
     var foundation: Color { variant.foundation }
     var main: Color { variant.surface.opacity(intensity) }
-    var light: Color { variant.edge.opacity(max(intensity, 0.52)) }
     var cta: Color { variant.accent.opacity(semanticIntensity) }
     var inbound: Color { variant.download.opacity(semanticIntensity) }
     var outbound: Color { variant.upload.opacity(semanticIntensity) }
@@ -308,11 +299,11 @@ private enum AppearanceDefaultsMigration {
 
 private enum Palette {
     static let background = Color.clear
-    static var surface: Color { Color.white.opacity(0.035) }
+    static var surface: Color { Color.white.opacity(0.065) }
     static var soft: Color { PulseTheme.selected.cta.opacity(0.15) }
-    static let ink = Color(hex: 0xF8F5EF)
-    static let muted = Color(hex: 0xC1B9C9)
-    static var line: Color { Color.white.opacity(0.12) }
+    static let ink = Color(hex: 0xF6F7FA)
+    static let muted = Color(hex: 0xAFB6C2)
+    static var line: Color { Color.white.opacity(0.105) }
     static var strong: Color { PulseTheme.selected.cta }
     static var action: Color { PulseTheme.selected.cta }
     static var metric: Color { PulseTheme.selected.cta }
@@ -374,160 +365,6 @@ private struct WindowOpacityController: NSViewRepresentable {
     }
 }
 
-private struct PulseThemeKey: EnvironmentKey {
-    static let defaultValue = PulseTheme.defaultTheme
-}
-
-private extension EnvironmentValues {
-    var pulseTheme: PulseTheme {
-        get { self[PulseThemeKey.self] }
-        set { self[PulseThemeKey.self] = newValue }
-    }
-}
-
-private enum GlassTone {
-    case light
-    case main
-
-    func tint(for theme: PulseTheme) -> Color {
-        switch self {
-        case .light:
-            return theme.main.opacity(0.18)
-        case .main:
-            return theme.main.opacity(0.34)
-        }
-    }
-
-    func backdrop(for theme: PulseTheme) -> LinearGradient {
-        switch self {
-        case .light:
-            return LinearGradient(
-                colors: [
-                    theme.main.opacity(0.20),
-                    theme.light.opacity(0.055),
-                    theme.cta.opacity(0.05)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        case .main:
-            return LinearGradient(
-                colors: [
-                    theme.main.opacity(0.40),
-                    theme.main.opacity(0.25),
-                    theme.cta.opacity(0.10)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-    }
-
-    func edge(for theme: PulseTheme) -> Color {
-        switch self {
-        case .light:
-            return theme.light.opacity(0.10)
-        case .main:
-            return theme.light.opacity(0.12)
-        }
-    }
-}
-
-private struct GlassSurface: ViewModifier {
-    @Environment(\.pulseTheme) private var theme
-    let radius: CGFloat
-    let tone: GlassTone
-    let interactive: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if RuntimeMode.isSnapshot {
-            content.background(tone.backdrop(for: theme), in: RoundedRectangle(cornerRadius: radius))
-        } else if #available(macOS 26.0, *) {
-            content
-                .background(
-                    tone.backdrop(for: theme),
-                    in: RoundedRectangle(cornerRadius: radius, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(tone.edge(for: theme), lineWidth: 0.7)
-                }
-                .glassEffect(
-                    Glass.regular.tint(tone.tint(for: theme)).interactive(interactive),
-                    in: RoundedRectangle(cornerRadius: radius, style: .continuous)
-                )
-        } else {
-            content
-                .background(tone.backdrop(for: theme), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .stroke(tone.edge(for: theme), lineWidth: 0.7)
-                }
-        }
-    }
-}
-
-private struct InstrumentSurface: ViewModifier {
-    @Environment(\.pulseTheme) private var theme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    let radius: CGFloat
-
-    private var backdrop: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(theme.foundation.opacity(reduceTransparency || RuntimeMode.isSnapshot ? 1 : 0.84))
-
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            theme.main.opacity(0.50),
-                            theme.foundation.opacity(0.42),
-                            theme.main.opacity(0.27)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-
-            RadialGradient(
-                colors: [theme.inbound.opacity(0.18 * theme.intensity), .clear],
-                center: .top,
-                startRadius: 3,
-                endRadius: 165
-            )
-
-            RadialGradient(
-                colors: [theme.cta.opacity(0.14 * theme.intensity), .clear],
-                center: .bottomTrailing,
-                startRadius: 3,
-                endRadius: 158
-            )
-        }
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-    }
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if reduceTransparency || RuntimeMode.isSnapshot {
-            content.background(backdrop)
-        } else if #available(macOS 26.0, *) {
-            content
-                .background(backdrop)
-                .glassEffect(
-                    Glass.regular.tint(theme.main.opacity(0.17)),
-                    in: RoundedRectangle(cornerRadius: radius, style: .continuous)
-                )
-        } else {
-            content
-                .background(backdrop)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-        }
-    }
-}
-
 private extension View {
     @ViewBuilder
     func snapshotFallback<Label: View>(@ViewBuilder _ label: () -> Label) -> some View {
@@ -538,54 +375,8 @@ private extension View {
         }
     }
 
-    func pulseGlass(
-        radius: CGFloat = 14,
-        tone: GlassTone = .light,
-        interactive: Bool = false
-    ) -> some View {
-        modifier(GlassSurface(radius: radius, tone: tone, interactive: interactive))
-    }
-
-    func instrumentGlass(radius: CGFloat = 18) -> some View {
-        modifier(InstrumentSurface(radius: radius))
-    }
-}
-
-private struct PanelBackdrop: View {
-    let theme: PulseTheme
-
-    var body: some View {
-        ZStack {
-            Rectangle()
-                .fill(.ultraThickMaterial)
-
-            Rectangle()
-                .fill(theme.foundation.opacity(0.50))
-
-            LinearGradient(
-                colors: [
-                    theme.main.opacity(0.60),
-                    theme.main.opacity(0.33),
-                    theme.main.opacity(0.48)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            RadialGradient(
-                colors: [theme.cta.opacity(0.12), .clear],
-                center: .topLeading,
-                startRadius: 6,
-                endRadius: 240
-            )
-
-            RadialGradient(
-                colors: [theme.light.opacity(0.10), .clear],
-                center: .bottomTrailing,
-                startRadius: 18,
-                endRadius: 260
-            )
-        }
+    func fieldSurface() -> some View {
+        background(Palette.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 
@@ -3684,10 +3475,13 @@ private final class PulseModel: ObservableObject {
         }
 
         let weatherModel = PulseModel()
-        weatherModel.weatherDetailsShown = true
-        weatherModel.returnFromPassiveDetailTap()
+        weatherModel.toggleWeatherDetails()
         if !weatherModel.weatherDetailsShown {
-            failures.append("pasywne kliknięcie nie może zamknąć pogody")
+            failures.append("nie otwarto prognozy")
+        }
+        weatherModel.returnFromPassiveDetailTap()
+        if !weatherModel.showsDashboard {
+            failures.append("pasywne kliknięcie nie zamyka prognozy")
         }
         return failures
     }
@@ -3844,10 +3638,8 @@ private final class PulseModel: ObservableObject {
     }
 
     func returnFromPassiveDetailTap() {
-        guard !weatherDetailsShown,
-              trafficDetailsShown || wifiDetailsShown || systemDetailsShown || hotspotDetailsShown || sleepPermissionPromptShown else {
-            return
-        }
+        guard !showsDashboard else { return }
+        weatherDetailsShown = false
         trafficDetailsShown = false
         systemDetailsShown = false
         hotspotDetailsShown = false
@@ -4800,10 +4592,13 @@ private enum RegressionTests {
         model.banner = MessageBanner(kind: .error, text: "test")
         model.returnFromPassiveDetailTap()
         check(!model.systemDetailsShown && model.banner == nil, "passive return/dismiss")
-        model.weatherDetailsShown = true
+        model.toggleWeatherDetails()
+        check(model.weatherDetailsShown, "forecast missing on entry")
         model.returnFromPassiveDetailTap()
-        check(model.weatherDetailsShown, "weather passive return is not exempt")
-        model.weatherDetailsShown = false
+        check(model.showsDashboard, "weather passive return did not reach dashboard")
+        model.returnFromPassiveDetailTap()
+        check(model.showsDashboard, "second passive click reopened a detail")
+        check(PanelLayout.popoverSize == NSSize(width: 316, height: 350), "compact panel size changed")
         model.openSystemDetails(sort: .memory)
         check(model.systemDetailsShown && model.processSort == .memory, "RAM entry point selects CPU")
         model.toggleTrafficDetails()
@@ -4860,9 +4655,11 @@ private enum PanelMotion {
 }
 
 private enum PanelLayout {
-    static let width: CGFloat = 384
-    static let height: CGFloat = 472
-    static let detailViewportHeight: CGFloat = height - 64
+    static let width: CGFloat = 316
+    static let height: CGFloat = 350
+    static let headerHeight: CGFloat = 36
+    static let detailViewportHeight = height - headerHeight
+    static let inset: CGFloat = 14
     static let popoverSize = NSSize(width: width, height: height)
 }
 
@@ -4881,30 +4678,19 @@ private struct SzlauchPanel: View {
     @State private var appearanceDragAxis: AppearanceDragAxis?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @ViewBuilder
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     var body: some View {
-        if RuntimeMode.isSnapshot {
-            mainPanel
-                .environment(\.pulseTheme, theme)
-                .environment(\.colorScheme, .dark)
-                .background(theme.foundation)
-        } else if #available(macOS 26.0, *) {
-            GlassEffectContainer(spacing: 8) {
-                mainPanel
-            }
-            .environment(\.pulseTheme, theme)
+        mainPanel
             .environment(\.colorScheme, .dark)
-            .background(PanelBackdrop(theme: theme))
-            .background(WindowOpacityController(opacity: selectedOpacity).frame(width: 0, height: 0))
+            .background(theme.foundation.overlay(theme.main))
+            .background {
+                if !RuntimeMode.isSnapshot {
+                    WindowOpacityController(opacity: reduceTransparency ? 1 : selectedOpacity)
+                        .frame(width: 0, height: 0)
+                }
+            }
             .id(selectedTheme)
-        } else {
-            mainPanel
-                .environment(\.pulseTheme, theme)
-                .environment(\.colorScheme, .dark)
-                .background(PanelBackdrop(theme: theme))
-                .background(WindowOpacityController(opacity: selectedOpacity).frame(width: 0, height: 0))
-                .id(selectedTheme)
-        }
     }
 
     private var showsCompactDashboard: Bool { model.showsDashboard }
@@ -4924,18 +4710,6 @@ private struct SzlauchPanel: View {
             .frame(height: PanelLayout.detailViewportHeight, alignment: .top)
             .clipped()
         }
-        .instrumentGlass(radius: 20)
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(colors: [theme.inbound, theme.light.opacity(0.65), theme.inbound.opacity(0.85)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 0.75
-                )
-                .shadow(color: theme.inbound.opacity(0.55 * theme.intensity), radius: 5)
-                .allowsHitTesting(false)
-        }
-        .padding(8)
         .frame(width: PanelLayout.width, height: PanelLayout.height, alignment: .top)
         .tint(theme.cta)
         .animation(reduceMotion || RuntimeMode.isSnapshot ? nil : PanelMotion.navigation, value: navigationKey)
@@ -4963,37 +4737,42 @@ private struct SzlauchPanel: View {
     private var compactDashboard: some View {
         VStack(spacing: 0) {
             WeatherSummary(model: model, expanded: false)
-                .frame(height: 40)
+                .frame(height: 32)
             InstrumentDivider()
-            compactDashboardNetworkSection
+            liveTransfer
             InstrumentDivider()
+            wifiRow
             dashboardHotspot
             InstrumentDivider()
             systemMetrics
-                .padding(.horizontal, 15)
-                .frame(height: 39)
+                .frame(height: 35)
             InstrumentDivider()
             compactControlsContent
-                .padding(.horizontal, 6)
-                .frame(height: 64)
         }
+        .padding(.horizontal, PanelLayout.inset)
         .frame(height: PanelLayout.detailViewportHeight)
     }
 
+    private var detailTitle: String {
+        if model.weatherDetailsShown { return "Pogoda" }
+        if model.trafficDetailsShown { return "Transfer" }
+        if model.systemDetailsShown { return "System" }
+        if model.hotspotDetailsShown { return "Hotspot" }
+        if model.wifiDetailsShown { return "Wi-Fi" }
+        return "Nie usypiaj"
+    }
+
     private var detailContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             if model.weatherDetailsShown {
                 WeatherSummary(model: model, expanded: true)
             } else if model.trafficDetailsShown {
-                DetailHeading(title: "Transfer", subtitle: "Cały Mac", onBack: model.toggleTrafficDetails)
-                detailTransferReadouts
+                transferReadouts.allowsHitTesting(false)
                 TrafficDetails(model: model)
             } else if model.systemDetailsShown {
-                DetailHeading(title: "System", subtitle: "CPU i pamięć", onBack: model.toggleSystemDetails)
                 systemMetrics
                 SystemDetails(model: model)
             } else if model.hotspotDetailsShown {
-                DetailHeading(title: "Hotspot", subtitle: "Ostatnie 7 dni", onBack: model.toggleHotspotDetails)
                 CompactHotspotRow(
                     history: model.trafficHistory,
                     connectionCost: model.connectionCost,
@@ -5004,71 +4783,97 @@ private struct SzlauchPanel: View {
             } else if model.wifiDetailsShown {
                 networkSection
             } else if model.sleepPermissionPromptShown {
-                DetailHeading(title: "Nie usypiaj", subtitle: "Jednorazowa konfiguracja", onBack: model.returnFromPassiveDetailTap)
                 SleepPermissionPrompt(model: model)
             }
         }
-        .padding(.horizontal, model.weatherDetailsShown || model.wifiDetailsShown ? 4 : 18)
-        .padding(.top, 8)
-        .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, PanelLayout.inset)
+        .padding(.top, 4)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, minHeight: PanelLayout.detailViewportHeight, alignment: .topLeading)
     }
 
     @ViewBuilder
     private var detailPanel: some View {
         if RuntimeMode.isSnapshot {
             detailContent
-                .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(height: PanelLayout.detailViewportHeight, alignment: .top)
                 .clipped()
         } else {
-            ScrollView(.vertical) { detailContent }
-                .frame(height: PanelLayout.detailViewportHeight, alignment: .top)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    withAnimation(PanelMotion.navigation) {
-                        model.returnFromPassiveDetailTap()
+            // Use a sibling behind the controls, not a parent gesture that can steal text-field clicks.
+            ScrollView(.vertical) {
+                detailContent.background {
+                    Button(action: model.returnFromPassiveDetailTap) {
+                        Color.clear.contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .accessibilityHidden(true)
                 }
+            }
         }
     }
 
+    private var localDate: String {
+        let style = Date.FormatStyle.dateTime.locale(Locale(identifier: "pl_PL"))
+        let date = Date.now.formatted(style.weekday(.wide).day().month(.wide))
+        return date.prefix(1).uppercased() + date.dropFirst()
+    }
+
     private var header: some View {
-        HStack {
-            HStack(spacing: 8) {
-                Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(theme.cta)
-                Text("Szlauch")
-                    .font(BrandFonts.heading(24))
-            }
+        HStack(spacing: 9) {
+            if showsCompactDashboard {
+                HStack(spacing: 6) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.cta)
+                    Text("Szlauch")
+                        .font(.brand(size: 16, weight: .bold))
+                        .tracking(-0.45)
+                }
                 .foregroundStyle(Palette.ink)
+                .frame(height: 30)
                 .contentShape(Rectangle())
                 .gesture(appearanceGesture)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Paleta Szlaucha")
                 .help("Paleta: \(theme.variant.label). Kliknij: następna paleta. Przeciągnij: lewo/prawo kolor, góra/dół przezroczystość.")
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction {
-                    cycleTheme()
-                }
-            Spacer()
-            if model.trafficDetailsShown || model.systemDetailsShown {
-                analysisShortcut
-            } else if showsCompactDashboard {
-                let dateStyle = Date.FormatStyle.dateTime.locale(Locale(identifier: "pl_PL"))
-                let date = Date.now.formatted(dateStyle.weekday(.wide).day().month(.wide))
-                Text(date.prefix(1).uppercased() + date.dropFirst())
-                    .font(.brand(size: 10.5, weight: .medium))
-                    .foregroundStyle(Palette.ink.opacity(0.91))
+                .accessibilityAction { cycleTheme() }
+
+                Spacer(minLength: 2)
+                Text(localDate)
+                    .font(.brand(size: 11))
+                    .foregroundStyle(Palette.muted)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.86)
+                    .minimumScaleFactor(0.90)
                     .help("Transfer odświeżany co sekundę")
             } else {
-                Text("Odczyt co 1 s")
-                    .font(.brand(size: 10, weight: .medium))
-                    .foregroundStyle(Palette.muted)
+                Button(action: model.returnFromPassiveDetailTap) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
+                        Text("Wróć").font(.brand(size: 11, weight: .medium))
+                        Text(detailTitle)
+                            .font(.brand(size: 14, weight: .bold))
+                            .foregroundStyle(Palette.ink)
+                            .padding(.leading, 5)
+                            .layoutPriority(1)
+                        Spacer(minLength: 0)
+                        if model.weatherDetailsShown || model.hotspotDetailsShown {
+                            Text(model.weatherDetailsShown ? localDate : "Ostatnie 7 dni")
+                                .font(.brand(size: 10))
+                                .minimumScaleFactor(0.85)
+                                .foregroundStyle(Palette.muted)
+                        }
+                    }
+                    .lineLimit(1)
+                    .frame(height: PanelLayout.headerHeight)
+                    .contentShape(Rectangle())
+                    .foregroundStyle(Palette.strong)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Wróć do ekranu głównego z widoku: \(detailTitle)")
+                if model.trafficDetailsShown || model.systemDetailsShown { analysisShortcut }
             }
             Menu {
                 Toggle(
@@ -5103,12 +4908,23 @@ private struct SzlauchPanel: View {
             .help("Opcje Szlaucha")
             .accessibilityLabel("Opcje Szlaucha")
             .snapshotFallback { Image(systemName: "gearshape").font(.system(size: 13)).foregroundStyle(Palette.ink) }
+            if RuntimeMode.isPreview {
+                Button {
+                    NSApp.terminate(nil)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                        .frame(width: 20, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Zamknij podgląd")
+                .help("Zamknij podgląd (⌘W)")
+            }
         }
-        .padding(.horizontal, 18)
-        .frame(height: 48)
-        .overlay(alignment: .bottom) {
-            if showsCompactDashboard { Rectangle().fill(Palette.line).frame(height: 0.65) }
-        }
+        .padding(.horizontal, PanelLayout.inset)
+        .frame(height: PanelLayout.headerHeight)
     }
 
     private var theme: PulseTheme {
@@ -5167,127 +4983,87 @@ private struct SzlauchPanel: View {
     }
 
     private var networkSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Button {
-                    model.openWiFiSettings()
-                } label: {
-                    Image(systemName: model.wifi.symbolName)
-                        .font(.brand(size: 13, weight: .semibold))
-                        .foregroundStyle(model.wifi.isWeak ? Palette.warning : Palette.strong)
-                        .frame(width: 18, height: 18)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Otwórz ustawienia Wi-Fi")
-                .accessibilityLabel("Otwórz ustawienia Wi-Fi")
-                Text("Wi-Fi")
-                    .font(.brand(size: 13).weight(.bold))
-                    .foregroundStyle(Palette.ink)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                wifiSettingsButton
                 Text(wifiSubtitle)
-                    .font(.brand(size: 10))
-                    .foregroundStyle(Palette.muted)
+                    .font(.brand(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
                     .lineLimit(1)
-                Spacer()
-                Button {
-                    withAnimation(PanelMotion.navigation) {
-                        model.toggleWiFiDetails()
-                    }
-                } label: {
-                    InlineNavigationLabel(title: "WRÓĆ", backwards: true)
-                }
-                .buttonStyle(InlineActionButtonStyle())
+                    .truncationMode(.middle)
             }
-
             WiFiNetworkPicker(model: model)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
     }
 
-    private var detailTransferReadouts: some View {
-        HStack(spacing: 8) {
-            CompactRateReadout(
-                label: "Pobieranie",
-                symbol: "arrow.down",
-                value: RateFormatter.detailed(model.network.instantDownload, unit: model.rateUnit),
-                color: Palette.inbound
-            )
-            Rectangle()
-                .fill(Palette.line)
-                .frame(width: 1, height: 35)
-            CompactRateReadout(
-                label: "Wysyłanie",
-                symbol: "arrow.up",
-                value: RateFormatter.detailed(model.network.instantUpload, unit: model.rateUnit),
-                color: Palette.outbound
-            )
+    private var transferReadouts: some View {
+        HStack(spacing: 12) {
+            DashboardRate(value: RateFormatter.detailed(model.network.instantDownload, unit: model.rateUnit),
+                          title: "Pobieranie", symbol: "arrow.down", color: Palette.inbound)
+            DashboardRate(value: RateFormatter.detailed(model.network.instantUpload, unit: model.rateUnit),
+                          title: "Wysyłanie", symbol: "arrow.up", color: Palette.outbound)
         }
     }
 
-    private var compactDashboardNetworkSection: some View {
-        let network = model.network
-        let download = RateFormatter.detailed(network.instantDownload, unit: model.rateUnit)
-        let upload = RateFormatter.detailed(network.instantUpload, unit: model.rateUnit)
-        let end = network.recentRates.last?.timestamp ?? Date.now
-        return VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: model.openWiFiSettings) {
-                    Image(systemName: model.wifi.symbolName)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(model.wifi.isWeak ? Palette.warning : Palette.strong)
-                        .frame(width: 19, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Otwórz ustawienia Wi-Fi")
-                .accessibilityLabel("Otwórz ustawienia Wi-Fi")
+    private var wifiSettingsButton: some View {
+        Button(action: model.openWiFiSettings) {
+            Image(systemName: model.wifi.symbolName)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(model.wifi.isWeak ? Palette.warning : Palette.muted)
+                .frame(width: 19, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Otwórz ustawienia Wi-Fi")
+        .accessibilityLabel("Otwórz ustawienia Wi-Fi")
+    }
 
-                Button(action: model.toggleWiFiDetails) {
-                    HStack(spacing: 7) {
-                        Text("Wi-Fi").font(.brand(size: 12, weight: .bold)).foregroundStyle(Palette.ink)
-                        Text(wifiSubtitle).font(.brand(size: 11)).foregroundStyle(Palette.ink.opacity(0.9))
-                            .lineLimit(1).truncationMode(.middle)
-                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Palette.strong)
-                    }
-                    .frame(height: 26)
-                    .contentShape(Rectangle())
+    private var wifiRow: some View {
+        HStack(spacing: 7) {
+            wifiSettingsButton
+            Button(action: model.toggleWiFiDetails) {
+                HStack(spacing: 8) {
+                    Text("Wi-Fi")
+                        .font(.brand(size: 11.5, weight: .bold))
+                        .foregroundStyle(Palette.ink)
+                        .fixedSize()
+                    Spacer(minLength: 4)
+                    Text(wifiSubtitle)
+                        .font(.brand(size: 11))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1).truncationMode(.middle)
+                    RowChevron()
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Sieci Wi-Fi, \(wifiSubtitle)")
-                .help("Wybierz sieć Wi-Fi lub hotspot")
-                Spacer(minLength: 4)
-                Text(network.isConnected ? "Cały Mac" : "Brak łącza")
-                    .font(.brand(size: 11, weight: .medium))
-                    .foregroundStyle(network.isConnected ? Palette.strong : Palette.muted)
-                    .fixedSize()
-                    .help("Interfejsy: \(transferSourceSubtitle)")
-            }
-            .frame(height: 32)
-
-            Button(action: model.toggleTrafficDetails) {
-                VStack(spacing: 4) {
-                    HStack(spacing: 10) {
-                        DashboardRate(value: download, symbol: "arrow.down", color: Palette.inbound)
-                        DashboardRate(value: upload, symbol: "arrow.up", color: Palette.outbound)
-                    }
-                    .frame(height: 46)
-                    TransferChart(
-                        samples: network.recentRates,
-                        start: end.addingTimeInterval(-TrafficChartSample.liveDuration),
-                        end: end, unit: model.rateUnit, live: true
-                    )
-                }
-                .padding(.bottom, 11)
+                .frame(height: 27)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Historia transferu i jednostki · \(transferSourceSubtitle)")
-            .accessibilityLabel("Transfer całego Maca. Pobieranie \(download), wysyłanie \(upload).")
-            .accessibilityHint("Otwiera wykres i wybór jednostek.")
+            .accessibilityLabel("Sieci Wi-Fi, \(wifiSubtitle)")
+            .help("Wybierz sieć Wi-Fi lub hotspot")
         }
-        .padding(.horizontal, 14)
+        .padding(.top, 3)
+    }
+
+    private var liveTransfer: some View {
+        let network = model.network
+        let end = network.recentRates.last?.timestamp ?? Date.now
+        return Button(action: model.toggleTrafficDetails) {
+            VStack(spacing: 4) {
+                transferReadouts
+                TransferChart(
+                    samples: network.recentRates,
+                    start: end.addingTimeInterval(-TrafficChartSample.liveDuration),
+                    end: end, unit: model.rateUnit, liveCaption: network.isConnected ? "Cały Mac" : "Brak łącza"
+                )
+            }
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Historia transferu i jednostki · \(transferSourceSubtitle)")
+        .accessibilityLabel("Transfer całego Maca")
+        .accessibilityValue(Text("Pobieranie \(RateFormatter.detailed(network.instantDownload, unit: model.rateUnit)), wysyłanie \(RateFormatter.detailed(network.instantUpload, unit: model.rateUnit))"))
+        .accessibilityHint("Otwiera wykres i wybór jednostek.")
     }
 
     private var wifiSubtitle: String {
@@ -5311,11 +5087,8 @@ private struct SzlauchPanel: View {
     }
 
     private var systemMetrics: some View {
-        HStack(spacing: showsCompactDashboard ? 12 : 20) {
+        HStack(spacing: 20) {
             systemMetric(.cpu, progress: model.system.cpuUsage)
-            if showsCompactDashboard {
-                Rectangle().fill(Palette.ink.opacity(0.45)).frame(width: 0.6, height: 14)
-            }
             systemMetric(.memory, progress: memoryUsage)
         }
     }
@@ -5325,11 +5098,7 @@ private struct SzlauchPanel: View {
         return Button {
             model.openSystemDetails(sort: sort)
         } label: {
-            if showsCompactDashboard {
-                SegmentedMetric(title: sort.rawValue, value: value, progress: progress)
-            } else {
-                CompactMetric(title: sort.rawValue, value: value, progress: progress, color: Palette.strong)
-            }
+            CompactMetric(title: sort.rawValue, value: value, progress: progress)
         }
         .buttonStyle(.plain)
         .help(sort == .cpu ? "Procesy używające CPU" : "Procesy używające pamięci")
@@ -5344,8 +5113,7 @@ private struct SzlauchPanel: View {
             onToggle: model.toggleHotspotDetails,
             onReset: model.resetHotspotHistory
         )
-        .padding(.horizontal, 14)
-        .frame(height: 31)
+        .padding(.bottom, 3)
     }
 
     private var analysisShortcut: some View {
@@ -5355,7 +5123,7 @@ private struct SzlauchPanel: View {
                 if showProcesses { model.toggleSystemDetails() } else { model.toggleTrafficDetails() }
             }
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 6) {
                 VStack(alignment: .trailing, spacing: 1) {
                     if showProcesses {
                         Text("CPU \(MetricFormatter.percent(model.system.cpuUsage))")
@@ -5371,10 +5139,11 @@ private struct SzlauchPanel: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .foregroundStyle(Palette.muted)
-                InlineNavigationLabel(title: showProcesses ? "PROCESY" : "WYKRES")
-                    .foregroundStyle(Palette.strong)
+                RowChevron()
             }
-            .frame(height: 34)
+            .frame(maxWidth: 98, alignment: .trailing)
+            .frame(height: 32)
+            .minimumScaleFactor(0.82)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -5383,46 +5152,39 @@ private struct SzlauchPanel: View {
     }
 
     private var compactControlsContent: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 20) {
             CompactToggleCard(
                 title: model.vpn.title,
-                subtitle: model.vpn.subtitle,
+                subtitle: model.vpn.serviceName ?? model.vpn.mode.label,
                 symbol: "shield.lefthalf.filled",
                 isOn: model.vpn.mode.isActive,
                 disabled: model.isWorking || !model.vpn.mode.isToggleable,
                 action: model.toggleVPN
             )
-
-            Rectangle()
-                .fill(Palette.line)
-                .frame(width: 1, height: 30)
-
+            .help(model.vpn.subtitle)
             if model.sleep.configured {
-                CompactSleepCard(model: model)
+                CompactToggleCard(
+                    title: "Nie usypiaj",
+                    subtitle: model.sleep.mode.label,
+                    symbol: "moon.fill",
+                    isOn: model.sleep.mode.isPreventingSleep,
+                    disabled: model.isWorking,
+                    action: model.toggleSleep
+                )
             } else {
                 CompactConfigureSleepCard(model: model)
             }
         }
-        .frame(height: 48)
+        .frame(height: 45)
     }
-
 }
 
-private struct DetailHeading: View {
-    let title: String
-    let subtitle: String
-    let onBack: () -> Void
-
+private struct RowChevron: View {
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(title).font(BrandFonts.heading(22)).foregroundStyle(Palette.ink)
-            Text(subtitle).font(.brand(size: 10)).foregroundStyle(Palette.muted).lineLimit(1)
-            Spacer(minLength: 4)
-            Button(action: onBack) {
-                InlineNavigationLabel(title: "WRÓĆ", backwards: true)
-            }
-            .buttonStyle(InlineActionButtonStyle())
-        }
+        Image(systemName: "chevron.right")
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(Palette.muted.opacity(0.85))
+            .accessibilityHidden(true)
     }
 }
 
@@ -5433,114 +5195,76 @@ private struct WeatherSummary: View {
 
     var body: some View {
         if expanded {
-            forecast
-        } else {
-            HStack(spacing: 10) {
-                Button(action: model.openWeatherApp) {
-                    HStack(spacing: 8) {
-                        if model.weather.weatherCode != nil {
-                            WeatherGlyph(code: model.weather.weatherCode, size: 20, isDay: model.weather.isDay)
-                        } else {
-                            Image(systemName: "cloud").font(.system(size: 18))
-                        }
-                        Text(WeatherDisplay.temperature(model.weather.temperature))
-                            .font(.brand(size: 22, weight: .bold)).monospacedDigit()
-                            .fixedSize()
-                        if let place = model.weather.place {
-                            Text(place.name).font(.brand(size: 11)).foregroundStyle(Palette.ink.opacity(0.9))
-                                .lineLimit(1).truncationMode(.tail)
-                        }
-                    }
-                    .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) {
+                    currentWeather
+                    placeName
+                    Spacer(minLength: 0)
+                    Text(model.weather.mode == .ready ? summaryDescription : model.weather.outlook)
+                        .font(.brand(size: 11))
+                        .foregroundStyle(Palette.ink)
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(2)
                 }
-                .buttonStyle(.plain)
-                .help("Otwórz aplikację Pogoda")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Rectangle().fill(Palette.ink.opacity(0.50)).frame(width: 0.6, height: 15)
+                .frame(minHeight: 28)
+                .allowsHitTesting(false)
+                WeatherDetails(model: model, query: $query)
+            }
+        } else {
+            HStack(spacing: 8) {
+                Button(action: model.openWeatherApp) { currentWeather }
+                    .buttonStyle(.plain)
+                    .help("Otwórz aplikację Pogoda")
                 Button(action: model.toggleWeatherDetails) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 7) {
+                        placeName
+                        Spacer(minLength: 0)
                         Text(summaryDescription)
-                            .font(.brand(size: 11, weight: .medium))
+                            .font(.brand(size: 10.5))
+                            .foregroundStyle(Palette.muted)
                             .lineLimit(2)
-                            .minimumScaleFactor(0.9)
                             .multilineTextAlignment(.trailing)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Palette.strong)
+                            .layoutPriority(1)
+                        RowChevron()
                     }
-                    .frame(width: 132, height: 36, alignment: .trailing)
+                    .frame(height: 32)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(model.weather.mode == .ready ? "Pokaż prognozę" : model.weather.outlook)
                 .accessibilityHint("Otwiera szczegóły prognozy")
             }
-            .foregroundStyle(Palette.ink)
-            .padding(.leading, 20)
-            .padding(.trailing, 17)
         }
     }
 
-    private var forecast: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 12) {
-                let today = Date.now
-                let polish = Date.FormatStyle.dateTime.locale(Locale(identifier: "pl_PL"))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(today.formatted(polish.weekday(.wide)).capitalized)
-                        .font(.brand(size: 12, weight: .semibold))
-                        .foregroundStyle(Palette.strong)
-                    Text(today.formatted(polish.day().month(.wide)))
-                        .font(BrandFonts.heading(29))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+    private var currentWeather: some View {
+        HStack(spacing: 6) {
+            Group {
+                if let code = model.weather.weatherCode {
+                    WeatherGlyph(code: code, size: 15, isDay: model.weather.isDay)
+                } else {
+                    Image(systemName: "cloud").font(.system(size: 14)).foregroundStyle(Palette.muted)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(today.formatted(polish.weekday(.wide).day().month(.wide)))
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Button(action: model.openWeatherApp) {
-                        HStack(spacing: 5) {
-                            WeatherGlyph(code: model.weather.weatherCode, size: 19, isDay: model.weather.isDay)
-                            Text(WeatherDisplay.temperature(model.weather.temperature))
-                                .font(.brand(size: 22, weight: .bold)).monospacedDigit()
-                            if let place = model.weather.place {
-                                Text(place.name).font(.brand(size: 10)).foregroundStyle(Palette.muted)
-                                    .lineLimit(1).truncationMode(.tail)
-                            }
-                        }
-                    }
-                    .foregroundStyle(Palette.ink)
-                    .buttonStyle(.plain)
-                    .help("Otwórz aplikację Pogoda")
-                    Text(model.weather.mode == .ready ? summaryDescription : model.weather.outlook)
-                        .font(.brand(size: 11, weight: .medium))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(2)
-                    Button {
-                        withAnimation(PanelMotion.navigation) { model.toggleWeatherDetails() }
-                    } label: {
-                        InlineNavigationLabel(title: "WRÓĆ", backwards: true)
-                    }
-                    .buttonStyle(InlineActionButtonStyle())
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-
-            Rectangle()
-                .fill(Palette.line)
-                .frame(height: 1)
-                .padding(.top, 2)
-            WeatherDetails(model: model, query: $query)
+            .frame(width: 19)
+            Text(WeatherDisplay.temperature(model.weather.temperature))
+                .font(.brand(size: 16, weight: .bold))
+                .foregroundStyle(Palette.ink)
+                .monospacedDigit()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(alignment: .topLeading) {
-            LinearGradient(colors: [Palette.strong.opacity(0.10), .clear],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .allowsHitTesting(false)
+        .fixedSize()
+        .frame(height: 28)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var placeName: some View {
+        if let place = model.weather.place {
+            Text(place.name)
+                .font(.brand(size: 11.5, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .help(place.name)
         }
     }
 
@@ -5563,14 +5287,17 @@ private struct WeatherDetails: View {
     @Binding var query: String
     @AppStorage("weather-v1.range") private var storedRange = ForecastRange.fourHours.rawValue
 
+    @State private var previewRange: ForecastRange?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             if !displayedHours.isEmpty {
                 HStack(alignment: .top, spacing: 7) {
                     Text(outlookText)
                         .font(.brand(size: 10))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(2)
+                        .allowsHitTesting(false)
                     Spacer(minLength: 0)
                     Picker("Zakres prognozy", selection: rangeSelection) {
                         ForEach(ForecastRange.allCases) { item in
@@ -5591,7 +5318,8 @@ private struct WeatherDetails: View {
                         WeatherHourTile(hour: hour)
                     }
                 }
-                .frame(height: 78)
+                .frame(height: 67)
+                .allowsHitTesting(false)
             }
 
             if model.weather.mode == .ready || model.airQuality != nil {
@@ -5602,6 +5330,7 @@ private struct WeatherDetails: View {
                     airQuality: model.airQuality,
                     airQualityLoading: model.airQualityLoading
                 )
+                .allowsHitTesting(false)
             }
 
             HStack(spacing: 6) {
@@ -5622,7 +5351,7 @@ private struct WeatherDetails: View {
                         .snapshotFallback { Color.clear.frame(height: 25) }
                 }
                 .frame(height: 25)
-                .pulseGlass(radius: 9, interactive: true)
+                .fieldSurface()
                 Button("Pokaż") {
                     model.searchWeather(query)
                 }
@@ -5645,6 +5374,7 @@ private struct WeatherDetails: View {
                 Text("AQI: Open-Meteo")
                     .font(.brand(size: 8.5).weight(.medium))
                     .foregroundStyle(Palette.muted)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -5662,13 +5392,16 @@ private struct WeatherDetails: View {
     }
 
     private var range: ForecastRange {
-        ForecastRange(rawValue: storedRange) ?? .fourHours
+        previewRange ?? ForecastRange(rawValue: storedRange) ?? .fourHours
     }
 
     private var rangeSelection: Binding<ForecastRange> {
         Binding(
             get: { range },
-            set: { if !RuntimeMode.isPreview { storedRange = $0.rawValue } }
+            set: { value in
+                if RuntimeMode.isPreview { previewRange = value }
+                else { storedRange = value.rawValue }
+            }
         )
     }
 
@@ -5706,20 +5439,14 @@ private struct WeatherSourceMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 5) {
-                Text("ŹRÓDŁO")
-                    .font(.brand(size: 8.5).weight(.bold))
-                    .tracking(0.45)
-                    .foregroundStyle(Palette.muted)
-                Text(model.weather.source.shortLabel)
-                    .font(.brand(size: 9).weight(.bold))
-                    .foregroundStyle(Palette.strong)
-            }
+            Text("Model: \(model.weather.source.shortLabel)")
+                .font(.brand(size: 10, weight: .medium))
+                .foregroundStyle(Palette.strong)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
         .help("Model prognozy pogody")
-        .snapshotFallback { Text("ŹRÓDŁO  \(model.weather.source.shortLabel)").font(.brand(size: 9.5)).foregroundStyle(Palette.muted) }
+        .snapshotFallback { Text("Model: \(model.weather.source.shortLabel)").font(.brand(size: 10)).foregroundStyle(Palette.strong) }
     }
 }
 
@@ -5731,12 +5458,7 @@ private struct WeatherConditionsSection: View {
     var airQualityLoading: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("WARUNKI")
-                .font(.brand(size: 8.5).weight(.bold))
-                .tracking(0.55)
-                .foregroundStyle(Palette.muted)
-
+        VStack(alignment: .leading, spacing: 4) {
             if shouldShowApparentTemperature {
                 WeatherConditionRow(
                     title: "Odczuwalna",
@@ -5765,9 +5487,9 @@ private struct WeatherConditionsSection: View {
                 color: airQualityColor
             )
         }
-        .padding(.horizontal, 8)
         .padding(.vertical, 7)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(alignment: .top) { InstrumentDivider() }
+        .overlay(alignment: .bottom) { InstrumentDivider() }
     }
 
     private var shouldShowApparentTemperature: Bool {
@@ -5840,7 +5562,7 @@ private struct WeatherConditionRow: View {
             Text(title)
                 .font(.brand(size: 9).weight(.semibold))
                 .foregroundStyle(Palette.muted)
-                .frame(width: 58, alignment: .leading)
+                .frame(width: 65, alignment: .leading)
             Text(value)
                 .font(.brand(size: 10).weight(.bold))
                 .foregroundStyle(color)
@@ -5861,14 +5583,14 @@ private struct WeatherHourTile: View {
     let hour: ForecastHour
 
     var body: some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 2) {
             Text(hour.shortTime)
                 .font(.brand(size: 9.5).weight(.bold))
                 .foregroundStyle(Palette.muted)
                 .monospacedDigit()
-            WeatherGlyph(code: hour.weatherCode, size: 18, isDay: hour.isDay)
+            WeatherGlyph(code: hour.weatherCode, size: 15, isDay: hour.isDay)
             Text(WeatherDisplay.temperature(hour.temperature))
-                .font(.brand(size: 16, weight: .bold))
+                .font(.brand(size: 14, weight: .bold))
                 .foregroundStyle(Palette.ink)
                 .monospacedDigit()
             Text(WeatherDisplay.precipitationLabel(for: hour))
@@ -5877,121 +5599,46 @@ private struct WeatherHourTile: View {
                 .monospacedDigit()
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 78)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(height: 67)
     }
 }
 
-private struct CompactRateReadout: View {
-    let label: String
-    let symbol: String
-    let value: String
-    let color: Color
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Label(label, systemImage: symbol)
-                .font(.brand(size: 9.5, weight: .semibold))
-                .tracking(0.5)
-                .foregroundStyle(color)
-            MeasurementValue(value: value, color: color)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 44)
-    }
-}
 
 private struct DashboardRate: View {
     let value: String
+    let title: String
     let symbol: String
     let color: Color
 
     var body: some View {
         let split = value.lastIndex(of: " ") ?? value.endIndex
-        HStack(spacing: 5) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(color)
-                .fixedSize()
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                Text(title).font(.brand(size: 10.5, weight: .medium))
+            }
+            .foregroundStyle(color)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(String(value[..<split]))
-                    .font(.brand(size: 36, weight: .bold))
+                    .font(.system(size: 25, weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(Palette.ink)
-                    .minimumScaleFactor(0.38)
+                    .minimumScaleFactor(0.5)
                 Text(String(value[split...].dropFirst()))
-                    .font(.brand(size: 12, weight: .semibold))
-                    .foregroundStyle(color)
+                    .font(.brand(size: 10, weight: .medium))
+                    .foregroundStyle(Palette.muted)
                     .fixedSize()
             }
         }
         .lineLimit(1)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-private struct MeasurementValue: View {
-    let value: String
-    let color: Color
-    var size: CGFloat = 24
 
-    var body: some View {
-        let parts = value.split(separator: " ", maxSplits: 1)
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(String(parts.first ?? "--"))
-                .font(.brand(size: size, weight: .bold))
-                .foregroundStyle(Palette.ink)
-            if parts.count > 1 {
-                Text(String(parts[1]))
-                    .font(.brand(size: 10, weight: .semibold))
-                    .foregroundStyle(color)
-            }
-        }
-        .monospacedDigit()
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .accessibilityLabel(value)
-    }
-}
 
-private struct SegmentedMetric: View {
-    let title: String
-    let value: String
-    let progress: Double
 
-    var body: some View {
-        let count = 20
-        let color = Palette.metric
-        HStack(spacing: 8) {
-            Text(title)
-                .font(.brand(size: 10, weight: .semibold))
-                .foregroundStyle(Palette.ink.opacity(0.9))
-            HStack(spacing: 1.3) {
-                ForEach(0..<count, id: \.self) { index in
-                    Rectangle()
-                        .fill(Palette.ink.opacity(0.16))
-                        .overlay(alignment: .leading) {
-                            GeometryReader { segment in
-                                let fraction = min(1, max(0, progress * Double(count) - Double(index)))
-                                Rectangle().fill(color)
-                                    .frame(width: segment.size.width * fraction)
-                            }
-                        }
-                }
-            }
-            .frame(height: 6)
-            Text(value)
-                .font(.brand(size: 13.5, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(Palette.ink)
-                .frame(minWidth: 29, alignment: .trailing)
-        }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity)
-        .frame(height: 34)
-        .contentShape(Rectangle())
-    }
-}
 
 private struct WiFiNetworkPicker: View {
     @ObservedObject var model: PulseModel
@@ -6015,7 +5662,7 @@ private struct WiFiNetworkPicker: View {
                         .font(.brand(size: 10.5))
                         .padding(.horizontal, 8)
                         .frame(height: 26)
-                        .pulseGlass(radius: 9, interactive: true)
+                        .fieldSurface()
                         .onSubmit { connect(network) }
                     Button("Połącz") {
                         connect(network)
@@ -6031,7 +5678,7 @@ private struct WiFiNetworkPicker: View {
                     .frame(height: 1)
 
                 HStack {
-                    Text("DOSTĘPNE SIECI")
+                    Text("Dostępne sieci")
                         .font(.brand(size: 8.5).weight(.bold))
                         .tracking(0.55)
                         .foregroundStyle(Palette.muted)
@@ -6064,7 +5711,7 @@ private struct WiFiNetworkPicker: View {
                         .foregroundStyle(Palette.strong)
                         .padding(.horizontal, 8)
                         .frame(height: 30)
-                        .pulseGlass(radius: 9, interactive: true)
+                        .fieldSurface()
                     }
                     .buttonStyle(.plain)
                     .help("Otwórz Ustawienia systemowe")
@@ -6112,12 +5759,12 @@ private struct WiFiNetworkPicker: View {
     private var personalHotspotSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("HOTSPOT OSOBISTY")
+                Text("Hotspot osobisty")
                     .font(.brand(size: 9.5).weight(.bold))
                     .tracking(0.55)
                     .foregroundStyle(Palette.muted)
                 Spacer()
-                Button(editsHotspot ? "ANULUJ" : model.personalHotspotName == nil ? "USTAW" : "ZMIEŃ") {
+                Button(editsHotspot ? "ANULUJ" : model.personalHotspotName == nil ? "Ustaw" : "Zmień") {
                     hotspotName = model.hotspotNameForEditing
                     editsHotspot.toggle()
                 }
@@ -6131,7 +5778,7 @@ private struct WiFiNetworkPicker: View {
                         .font(.brand(size: 10.5))
                         .padding(.horizontal, 8)
                         .frame(height: 27)
-                        .pulseGlass(radius: 9, interactive: true)
+                        .fieldSurface()
                         .onSubmit(saveHotspot)
                     Button("Zapisz") {
                         saveHotspot()
@@ -6200,17 +5847,14 @@ private struct PersonalHotspotRow: View {
                     Image(systemName: "checkmark")
                         .foregroundStyle(Palette.strong)
                 } else {
-                    Text("POŁĄCZ")
+                    Text("Połącz")
                         .foregroundStyle(Palette.strong)
                 }
             }
             .font(.brand(size: 9).weight(.semibold))
             .padding(.horizontal, 8)
             .frame(height: 34)
-            .background(
-                selected ? Palette.soft : Palette.surface,
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-            )
+            .background(selected ? Palette.soft : Palette.surface, in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
         .disabled(connecting || selected)
@@ -6251,10 +5895,8 @@ private struct WiFiNetworkRow: View {
             .font(.brand(size: 9).weight(.semibold))
             .padding(.horizontal, 8)
             .frame(height: 27)
-            .background(
-                selected ? Palette.soft : Palette.surface,
-                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
-            )
+            .contentShape(Rectangle())
+            .background(selected ? Palette.soft : .clear, in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
         .disabled(connecting || selected)
@@ -6272,71 +5914,44 @@ private struct TrafficDetails: View {
             range: range
         )
         let prefix = window.hasPartialMinute ? "≈ " : ""
-        VStack(alignment: .leading, spacing: 7) {
-            Rectangle()
-                .fill(Palette.line)
-                .frame(height: 1)
-
-            HStack(spacing: 5) {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
                 ForEach(TrafficRange.allCases) { item in
-                    Button(item.rawValue) {
-                        withAnimation(PanelMotion.selection) {
-                            range = item
-                        }
+                    Button {
+                        withAnimation(PanelMotion.selection) { range = item }
+                    } label: {
+                        Text(item == .today ? "Dziś" : item.rawValue.lowercased())
+                            .frame(minWidth: 22, minHeight: 22)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(WeatherSourceButtonStyle(active: range == item))
+                    .buttonStyle(RangeButtonStyle(active: range == item))
+                    .accessibilityAddTraits(range == item ? [.isSelected] : [])
                 }
                 Spacer(minLength: 0)
                 RateUnitPicker(unit: model.rateUnit, onSelect: model.setRateUnit)
-
             }
 
-            TransferChart(
-                samples: window.chartSamples,
-                start: window.start,
-                end: window.end,
-                unit: model.rateUnit
-            )
-                .frame(height: 132)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            TransferChart(samples: window.chartSamples, start: window.start, end: window.end, unit: model.rateUnit)
+                .frame(height: 92)
 
-            HStack(spacing: 6) {
-                TrafficMetric(
-                    title: "POBRANO",
-                    value: prefix + MetricFormatter.mobileData(window.totals.download),
-                    color: Palette.inbound
-                )
-                TrafficMetric(
-                    title: "WYSŁANO",
-                    value: prefix + MetricFormatter.mobileData(window.totals.upload),
-                    color: Palette.outbound
-                )
-                TrafficMetric(
-                    title: range == .today ? "MAX 15′ ↓" : "MAX ↓",
-                    value: RateFormatter.detailed(window.maximumDownload, unit: model.rateUnit),
-                    color: Palette.inbound
-                )
-                TrafficMetric(
-                    title: range == .today ? "MAX 15′ ↑" : "MAX ↑",
-                    value: RateFormatter.detailed(window.maximumUpload, unit: model.rateUnit),
-                    color: Palette.outbound
-                )
+            VStack(spacing: 3) {
+                TrafficRow(title: "Łącznie", download: prefix + MetricFormatter.mobileData(window.totals.download),
+                           upload: prefix + MetricFormatter.mobileData(window.totals.upload))
+                TrafficRow(title: "Średnia", download: rate(window.averageDownload), upload: rate(window.averageUpload))
+                TrafficRow(title: range == .today ? "Maks. 15 min" : "Maksimum",
+                           download: rate(window.maximumDownload), upload: rate(window.maximumUpload))
             }
-
-            Text(
-                "Średnia zakresu: ↓ \(RateFormatter.detailed(window.averageDownload, unit: model.rateUnit))"
-                    + "  ↑ \(RateFormatter.detailed(window.averageUpload, unit: model.rateUnit))"
-            )
-            .font(.brand(size: 9.5))
-            .foregroundStyle(Palette.muted)
-            .monospacedDigit()
+            .allowsHitTesting(false)
             .help("≈ oznacza szacunek dla niepełnej minuty na początku zakresu. Dziś: maksima ze średnich kwadransowych, w tym z bieżącego kwadransa.")
 
-            TodayTrafficSummary(
-                history: model.trafficHistory,
-                activeRoute: model.activeTrafficRoute
-            )
+            InstrumentDivider()
+            TodayTrafficSummary(history: model.trafficHistory, activeRoute: model.activeTrafficRoute)
+                .allowsHitTesting(false)
         }
+    }
+
+    private func rate(_ value: Double) -> String {
+        RateFormatter.detailed(value, unit: model.rateUnit)
     }
 }
 
@@ -6380,15 +5995,16 @@ private struct SystemDetails: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("RDZENIE").tracking(0.7)
+                Text("Rdzenie")
                 Spacer()
                 Text("\(model.system.coreUsages.count) rdzeni")
             }
             .font(.brand(size: 9.5))
             .foregroundStyle(Palette.muted)
             CoreUsageSkyline(usages: model.system.coreUsages)
+                .allowsHitTesting(false)
 
             HStack(spacing: 18) {
                 ForEach(ProcessSort.allCases, id: \.rawValue) { sort in
@@ -6399,6 +6015,7 @@ private struct SystemDetails: View {
                             .font(.brand(size: 12, weight: model.processSort == sort ? .bold : .regular))
                             .foregroundStyle(model.processSort == sort ? Palette.ink : Palette.muted)
                             .padding(.vertical, 5)
+                            .contentShape(Rectangle())
                             .overlay(alignment: .bottom) {
                                 if model.processSort == sort {
                                     Rectangle().fill(Palette.strong).frame(height: 2)
@@ -6409,7 +6026,7 @@ private struct SystemDetails: View {
                     .accessibilityAddTraits(model.processSort == sort ? [.isSelected] : [])
                 }
                 Spacer()
-                Text("TOP \(values.count)")
+                Text("Top \(values.count)")
                     .font(.brand(size: 9.5))
                     .foregroundStyle(Palette.muted)
             }
@@ -6428,23 +6045,24 @@ private struct SystemDetails: View {
                                 .foregroundStyle(Palette.muted)
                                 .frame(width: 12, alignment: .leading)
                             Text(process.name)
-                                .font(.brand(size: 12, weight: .semibold))
+                                .font(.brand(size: 11.5, weight: .medium))
                                 .lineLimit(1)
                             Spacer(minLength: 8)
                             Text(model.processSort == .cpu
                                  ? "\(Int(process.cpu.rounded()))%"
                                  : MetricFormatter.applicationMemory(process.memoryBytes))
-                                .font(.brand(size: 12, weight: .bold))
+                                .font(.brand(size: 11.5, weight: .bold))
                                 .monospacedDigit()
                                 .foregroundStyle(index == 0 ? Palette.strong : Palette.ink)
                         }
                         .foregroundStyle(Palette.ink)
-                        .frame(height: 22)
+                        .frame(height: 20)
                         .overlay(alignment: .bottom) {
                             Rectangle().fill(Palette.line.opacity(0.45)).frame(height: 0.5)
                         }
                     }
                 }
+                .allowsHitTesting(false)
             }
             Text(model.processSort == .cpu
                  ? "Co 5 s · 100% CPU oznacza jeden rdzeń."
@@ -6505,7 +6123,8 @@ private struct TransferChart: View {
     let start: Date
     let end: Date
     let unit: RateDisplayUnit
-    var live = false
+    var liveCaption: String? = nil
+    private var live: Bool { liveCaption != nil }
 
     private var horizontalLevels: [Double] { live ? [1, 0.5, 0] : [1, 0.75, 0.5, 0.25, 0] }
     private var verticalLevels: [Double] { live ? [0, 1] : [0, 1.0 / 3.0, 2.0 / 3.0, 1] }
@@ -6522,9 +6141,9 @@ private struct TransferChart: View {
     var body: some View {
         let maximum = yMaximum
         let chars = max(tick(maximum).count, tick(maximum / 2).count)
-        let axisWidth: CGFloat = live ? CGFloat(chars) * 6.4 + 8 : 58
-        let top: CGFloat = live ? 10 : 16
-        let bottom: CGFloat = live ? 21 : 18
+        let axisWidth = max(20, CGFloat(chars) * 6 + 7)
+        let top: CGFloat = 7
+        let bottom: CGFloat = 16
         GeometryReader { geometry in
             let plot = CGRect(x: axisWidth, y: top,
                               width: max(1, geometry.size.width - axisWidth - 5),
@@ -6552,18 +6171,12 @@ private struct TransferChart: View {
     @ViewBuilder
     private func axes(plot: CGRect, maximum: Double) -> some View {
         let labelWidth = plot.minX - 6
-        let font = live ? Font.brand(size: 10) : Font.brand(size: 9, weight: .medium, design: .monospaced)
-        if !live {
-            Text(unit.rawValue)
-                .font(.brand(size: 9, weight: .bold, design: .monospaced))
-                .foregroundStyle(Palette.muted)
-                .position(x: labelWidth - 13, y: 6)
-        }
+        let font = Font.system(size: 9, weight: .regular)
         ForEach(horizontalLevels, id: \.self) { level in
             let y = plot.minY + CGFloat(1 - level) * plot.height
             Text(tick(maximum * level))
                 .font(font).monospacedDigit()
-                .foregroundStyle(live ? Palette.ink : Palette.muted)
+                .foregroundStyle(Palette.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 .frame(width: labelWidth, alignment: .trailing)
@@ -6572,21 +6185,13 @@ private struct TransferChart: View {
                 path.move(to: CGPoint(x: plot.minX, y: y))
                 path.addLine(to: CGPoint(x: plot.maxX, y: y))
             }
-            .stroke(live ? Palette.inbound.opacity(0.58) : Palette.line,
-                    style: StrokeStyle(lineWidth: 0.65, dash: level == 0 ? [] : [1, 3]))
+            .stroke(Palette.line, style: StrokeStyle(lineWidth: 0.6, dash: level == 0 ? [] : [2, 3]))
         }
-        if live {
-            Path { path in
-                path.move(to: CGPoint(x: plot.minX, y: plot.minY))
-                path.addLine(to: CGPoint(x: plot.minX, y: plot.maxY))
-                path.addLine(to: CGPoint(x: plot.maxX, y: plot.maxY))
-                for level in horizontalLevels {
-                    let y = plot.maxY - CGFloat(level) * plot.height
-                    path.move(to: CGPoint(x: plot.minX - 3, y: y))
-                    path.addLine(to: CGPoint(x: plot.minX, y: y))
-                }
-            }
-            .stroke(Palette.ink.opacity(0.82), lineWidth: 0.65)
+        if let liveCaption {
+            Text(liveCaption)
+                .font(font)
+                .foregroundStyle(Palette.muted)
+                .position(x: plot.midX, y: plot.maxY + 10)
         }
         ForEach(verticalLevels, id: \.self) { level in
             let x = plot.minX + CGFloat(level) * plot.width
@@ -6599,26 +6204,19 @@ private struct TransferChart: View {
             }
             Text(live ? (level == 0 ? "−30 s" : "teraz") : timeLabel(at: level))
                 .font(font).monospacedDigit()
-                .foregroundStyle(live ? Palette.ink : Palette.muted)
+                .foregroundStyle(Palette.muted)
                 .frame(width: 37)
-                .position(x: timeLabelPosition(for: level, in: plot), y: plot.maxY + (live ? 13 : 10))
+                .position(x: timeLabelPosition(for: level, in: plot), y: plot.maxY + 10)
         }
     }
 
     @ViewBuilder
     private func trace(_ key: KeyPath<TrafficChartSample, Double>, color: Color, maximum: Double, plot: CGRect) -> some View {
-        let path = paths(for: key, maximum: maximum, in: plot)
-        path.area.fill(LinearGradient(
-            colors: [color.opacity(live ? 0.24 : 0.13), color.opacity(0.01)],
-            startPoint: .top, endPoint: .bottom
-        ))
-        path.line.stroke(color, style: chartStroke)
-            .shadow(color: color.opacity(live ? 0.42 : 0), radius: live ? 2 : 0)
+        path(for: key, maximum: maximum, in: plot).stroke(color, style: chartStroke)
         if live, let last = samples.last {
             let y = plot.maxY - CGFloat(last[keyPath: key] / maximum) * plot.height
             Circle().fill(color)
-                .overlay(Circle().strokeBorder(Palette.ink, lineWidth: 0.85))
-                .frame(width: 5, height: 5)
+                .frame(width: 4, height: 4)
                 .position(x: plot.maxX, y: y)
         }
     }
@@ -6641,11 +6239,11 @@ private struct TransferChart: View {
         StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round)
     }
 
-    private func paths(
+    private func path(
         for keyPath: KeyPath<TrafficChartSample, Double>,
         maximum: Double,
         in plot: CGRect
-    ) -> (line: Path, area: Path) {
+    ) -> Path {
         let duration = max(end.timeIntervalSince(start), 1)
         func x(_ date: Date) -> CGFloat {
             let elapsed = min(max(date.timeIntervalSince(start), 0), duration)
@@ -6653,7 +6251,6 @@ private struct TransferChart: View {
         }
 
         var line = Path()
-        var area = Path()
         var previousEnd: Date?
         for sample in samples {
             let from = x(sample.timestamp)
@@ -6666,29 +6263,18 @@ private struct TransferChart: View {
             if let previousEnd, sample.timestamp.timeIntervalSince(previousEnd) <= gap {
                 line.addLine(to: point)
             } else {
-                if let previousEnd {
-                    area.addLine(to: CGPoint(x: x(previousEnd), y: plot.maxY))
-                    area.closeSubpath()
-                }
                 line.move(to: point)
                 line.addLine(to: point)
-                area.move(to: CGPoint(x: from, y: plot.maxY))
             }
-            area.addLine(to: point)
             if let intervalEnd = sample.intervalEnd {
                 // A daily value describes the entire elapsed interval, not just its start.
                 line.addLine(to: CGPoint(x: to, y: y))
-                area.addLine(to: CGPoint(x: to, y: y))
                 previousEnd = intervalEnd
             } else {
                 previousEnd = sample.timestamp
             }
         }
-        if let previousEnd {
-            area.addLine(to: CGPoint(x: x(previousEnd), y: plot.maxY))
-            area.closeSubpath()
-        }
-        return (line, area)
+        return line
     }
 
     private func timeLabel(at fraction: Double) -> String {
@@ -6717,33 +6303,34 @@ private struct TransferChart: View {
     }()
 }
 
-private struct TrafficMetric: View {
+private struct TrafficRow: View {
     let title: String
-    let value: String
-    let color: Color
+    let download: String
+    let upload: String
+    var active = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 4) {
             HStack(spacing: 4) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 5, height: 5)
                 Text(title)
+                if active {
+                    Circle().fill(Palette.strong).frame(width: 5, height: 5)
+                        .accessibilityLabel("Teraz")
+                        .help("Aktywne łącze")
+                }
             }
-            .font(.brand(size: 9.5).weight(.bold))
-            .tracking(0.3)
+            .frame(width: 88, alignment: .leading)
             .foregroundStyle(Palette.muted)
-            Text(value)
-                .font(.brand(size: 9.5).weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            Text(download).frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(Palette.inbound)
+            Text(upload).frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(Palette.outbound)
         }
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 32)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .font(.brand(size: 10.5))
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.84)
+        .frame(height: 13)
     }
 }
 
@@ -6751,64 +6338,24 @@ private struct TodayTrafficSummary: View {
     let history: TrafficHistoryState
     let activeRoute: TrafficRoute
 
-    private var all: TrafficTotals { history.todayTotals() }
-    private var wifi: TrafficTotals { history.todayTotals(for: .wifi) }
-    private var hotspot: TrafficTotals { history.todayTotals(for: .hotspot) }
-    private var other: TrafficTotals { history.todayTotals(for: .other) }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("DZIŚ · CAŁY RUCH")
-                    .font(.brand(size: 9.5).weight(.bold))
-                    .tracking(0.5)
-                    .foregroundStyle(Palette.muted)
-                Spacer()
-                Text("↓ \(MetricFormatter.mobileData(all.download))  ↑ \(MetricFormatter.mobileData(all.upload))")
-                    .font(.brand(size: 10).weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.ink)
-            }
-            routeRow("Wi-Fi", route: .wifi, totals: wifi)
-            routeRow("Hotspot", route: .hotspot, totals: hotspot)
-            if other.total > 0 {
-                routeRow("Inne", route: .other, totals: other)
-            }
+        VStack(alignment: .leading, spacing: 3) {
+            row("Dziś · cały Mac", history.todayTotals())
+            row("Wi-Fi", history.todayTotals(for: .wifi), route: .wifi)
+            row("Hotspot", history.todayTotals(for: .hotspot), route: .hotspot)
+            let other = history.todayTotals(for: .other)
+            if other.total > 0 { row("Inne", other, route: .other) }
             if let reset = history.hotspotReset, Calendar.current.isDateInToday(reset.day) {
                 Text("Bilans Maca obejmuje także ruch sprzed resetu hotspotu.")
                     .font(.brand(size: 9.5))
                     .foregroundStyle(Palette.muted)
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    private func routeRow(
-        _ name: String,
-        route: TrafficRoute,
-        totals: TrafficTotals
-    ) -> some View {
-        HStack(spacing: 4) {
-            Text(name)
-                .foregroundStyle(Palette.muted)
-            if activeRoute == route {
-                Text("TERAZ")
-                    .font(.brand(size: 9.5).weight(.bold))
-                    .tracking(0.35)
-                    .foregroundStyle(Palette.strong)
-                    .padding(.horizontal, 4)
-                    .frame(height: 13)
-                    .background(Palette.strong.opacity(0.12), in: Capsule())
-            }
-            Spacer(minLength: 4)
-            Text("↓ \(MetricFormatter.mobileData(totals.download))   ↑ \(MetricFormatter.mobileData(totals.upload))")
-                .foregroundStyle(Palette.ink)
-        }
-        .font(.brand(size: 9.5).weight(.semibold))
-        .monospacedDigit()
-        .lineLimit(1)
+    private func row(_ title: String, _ totals: TrafficTotals, route: TrafficRoute? = nil) -> some View {
+        TrafficRow(title: title, download: "↓ \(MetricFormatter.mobileData(totals.download))",
+                   upload: "↑ \(MetricFormatter.mobileData(totals.upload))", active: route == activeRoute)
     }
 }
 
@@ -6816,35 +6363,30 @@ private struct CompactMetric: View {
     let title: String
     let value: String
     let progress: Double
-    var color: Color = Palette.metric
 
     var body: some View {
-        VStack(spacing: 5) {
-            HStack {
-                Text(title)
-                    .font(.brand(size: 9).weight(.bold))
-                    .tracking(0.6)
-                    .foregroundStyle(Palette.muted)
-                Spacer()
-                Text(value)
-                    .font(.brand(size: 20, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.ink)
-            }
+        HStack(spacing: 7) {
+            Text(title)
+                .font(.brand(size: 10.5, weight: .semibold))
+                .foregroundStyle(Palette.muted)
             GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Palette.line.opacity(0.55))
-                    Capsule()
-                        .fill(color)
-                        .frame(width: max(3, geometry.size.width * min(max(progress, 0), 1)))
-                }
+                Capsule().fill(Palette.line)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Palette.metric)
+                            .frame(width: geometry.size.width * min(max(progress, 0), 1))
+                    }
             }
-            .frame(height: 4)
+            .frame(height: 3)
+            Text(value)
+                .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Palette.ink)
+                .frame(minWidth: 32, alignment: .trailing)
         }
-        .padding(.horizontal, 4)
+        .lineLimit(1)
         .frame(maxWidth: .infinity)
-        .frame(height: 42)
+        .frame(height: 29)
+        .contentShape(Rectangle())
     }
 }
 
@@ -6860,38 +6402,43 @@ private struct CompactHotspotRow: View {
         VStack(alignment: .leading, spacing: 6) {
             if !expanded {
                 let today = history.hotspotDays(count: 1).first?.totals ?? TrafficTotals()
-                HStack(spacing: 7) {
-                    Image(systemName: "personalhotspot")
-                        .foregroundStyle(connectionCost.isMetered ? Palette.strong : Palette.muted)
-                    Text("Hotspot")
-                        .font(.brand(size: 11, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
-                    Text(connectionCost.isMetered ? "aktywny · dziś" : "dziś")
-                        .font(.brand(size: 10))
-                        .foregroundStyle(Palette.muted)
-                    Spacer()
+                Button(action: onToggle) {
                     HStack(spacing: 7) {
+                        Image(systemName: "personalhotspot")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(connectionCost.isMetered ? Palette.strong : Palette.muted)
+                            .frame(width: 19)
+                        Text("Hotspot")
+                            .font(.brand(size: 11.5, weight: .bold))
+                            .foregroundStyle(Palette.ink)
+                        Text(connectionCost.isMetered ? "aktywny" : "dziś")
+                            .foregroundStyle(connectionCost.isMetered ? Palette.strong : Palette.muted)
+                        Spacer(minLength: 0)
                         Text("↓ \(MetricFormatter.mobileData(today.download))").foregroundStyle(Palette.inbound)
                         Text("↑ \(MetricFormatter.mobileData(today.upload))").foregroundStyle(Palette.outbound)
+                        RowChevron()
                     }
-                    .font(.brand(size: 11, weight: .semibold))
+                    .font(.brand(size: 10.5))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    Button(action: onToggle) { InlineNavigationLabel(title: "7 DNI") }
-                        .buttonStyle(InlineActionButtonStyle())
+                    .minimumScaleFactor(0.85)
+                    .frame(height: 27)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .help("Hotspot dziś · pokaż ostatnie 7 dni")
+                .accessibilityHint("Otwiera historię hotspotu z ostatnich siedmiu dni.")
             }
 
             if expanded {
                 let days = history.hotspotDays()
                 let maximumDownload = max(days.map(\.totals.download).max() ?? 0, 1)
                 HStack {
-                    Text("DZIEŃ")
+                    Text("Dzień")
                     Spacer()
-                    Text("POBRANO")
+                    Text("Pobrano")
                         .foregroundStyle(Palette.inbound)
-                    Text("WYSŁANO")
+                    Text("Wysłano")
                         .frame(width: 62, alignment: .trailing)
                         .foregroundStyle(Palette.outbound)
                 }
@@ -6901,6 +6448,7 @@ private struct CompactHotspotRow: View {
 
                 ForEach(days) { day in
                     HotspotDayRow(usage: day, maximumDownload: maximumDownload)
+                        .allowsHitTesting(false)
                 }
 
                 HStack {
@@ -6917,7 +6465,7 @@ private struct CompactHotspotRow: View {
             }
         }
         .padding(.horizontal, 0)
-        .padding(.top, expanded ? 8 : 0)
+        .padding(.top, expanded ? 6 : 0)
         .padding(.bottom, expanded ? 3 : 0)
         .confirmationDialog("Wyzerować statystyki hotspotu?", isPresented: $resetConfirmationShown) {
             Button("Wyzeruj hotspot", role: .destructive, action: onReset)
@@ -6943,9 +6491,9 @@ private struct HotspotDayRow: View {
     }()
 
     private var label: String {
-        if Calendar.current.isDateInToday(usage.day) { return "DZIŚ" }
-        if Calendar.current.isDateInYesterday(usage.day) { return "WCZORAJ" }
-        return Self.formatter.string(from: usage.day).uppercased()
+        if Calendar.current.isDateInToday(usage.day) { return "Dziś" }
+        if Calendar.current.isDateInYesterday(usage.day) { return "Wczoraj" }
+        return Self.formatter.string(from: usage.day)
     }
 
     var body: some View {
@@ -6954,7 +6502,7 @@ private struct HotspotDayRow: View {
                 .font(.brand(size: 9.5))
                 .foregroundStyle(Palette.muted)
                 .lineLimit(1)
-                .frame(width: 76, alignment: .leading)
+                .frame(width: 64, alignment: .leading)
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule()
@@ -6980,7 +6528,7 @@ private struct HotspotDayRow: View {
         }
         .font(.brand(size: 11, weight: .semibold))
         .monospacedDigit()
-        .frame(height: 31)
+        .frame(height: 26)
     }
 }
 
@@ -6993,13 +6541,14 @@ private struct CompactToggleCard: View {
     let action: () -> Void
 
     private var label: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 5) {
             Image(systemName: symbol)
                 .font(.brand(size: 12, weight: .semibold))
                 .foregroundStyle(isOn ? Palette.strong : Palette.muted)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.brand(size: 10.5).weight(.bold))
+                    .font(.brand(size: 11, weight: .bold))
+                    .lineLimit(1)
                     .foregroundStyle(Palette.ink)
                 Text(subtitle)
                     .font(.brand(size: 9))
@@ -7021,56 +6570,17 @@ private struct CompactToggleCard: View {
             label
         }
         .toggleStyle(SwitchToggleStyle(tint: Palette.action))
-        .controlSize(.small)
+        .controlSize(.mini)
         .snapshotFallback {
             HStack(spacing: 2) {
                 label
                 SnapshotSwitch(isOn: isOn)
             }
         }
-        .padding(.horizontal, 10)
         .frame(maxWidth: .infinity)
-        .frame(height: 48)
+        .frame(height: 38)
         .disabled(disabled)
         .opacity(disabled ? 0.55 : 1)
-    }
-}
-
-private struct CompactSleepCard: View {
-    @ObservedObject var model: PulseModel
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "moon.fill")
-                .font(.brand(size: 12, weight: .semibold))
-                .foregroundStyle(model.sleep.mode.isPreventingSleep ? Palette.strong : Palette.muted)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Nie usypiaj")
-                    .font(.brand(size: 10.5).weight(.bold))
-                    .foregroundStyle(Palette.ink)
-                Text(model.sleep.mode.label)
-                    .font(.brand(size: 9))
-                    .foregroundStyle(Palette.muted)
-            }
-            Spacer(minLength: 1)
-            Toggle(
-                "",
-                isOn: Binding(
-                    get: { model.sleep.mode.isPreventingSleep },
-                    set: { _ in model.toggleSleep() }
-                )
-            )
-            .labelsHidden()
-            .accessibilityLabel("Nie usypiaj")
-            .toggleStyle(SwitchToggleStyle(tint: Palette.action))
-            .controlSize(.small)
-            .snapshotFallback { SnapshotSwitch(isOn: model.sleep.mode.isPreventingSleep) }
-        }
-        .padding(.horizontal, 11)
-        .frame(maxWidth: .infinity)
-        .frame(height: 48)
-        .disabled(model.isWorking)
-        .opacity(model.isWorking ? 0.55 : 1)
     }
 }
 
@@ -7081,7 +6591,7 @@ private struct CompactConfigureSleepCard: View {
         Button {
             model.requestSleepConfiguration()
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 Image(systemName: "moon.fill")
                     .font(.brand(size: 12, weight: .semibold))
                     .foregroundStyle(Palette.strong)
@@ -7089,15 +6599,14 @@ private struct CompactConfigureSleepCard: View {
                     Text("Nie usypiaj")
                         .font(.brand(size: 10.5).weight(.bold))
                         .foregroundStyle(Palette.ink)
-                    Text("Zgoda raz")
+                    Text("Skonfiguruj")
                         .font(.brand(size: 9))
                         .foregroundStyle(Palette.muted)
                 }
                 Spacer()
             }
-            .padding(.horizontal, 9)
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(height: 38)
         }
         .buttonStyle(.plain)
         .disabled(model.isWorking)
@@ -7112,16 +6621,16 @@ private struct SnapshotSwitch: View {
         let control = Toggle("", isOn: .constant(isOn))
             .labelsHidden()
             .toggleStyle(SwitchToggleStyle(tint: Palette.action))
-            .controlSize(.small)
+            .controlSize(.mini)
             .tint(Palette.action)
             .environment(\.colorScheme, .dark)
-        if let image = renderNativeControls(control, size: NSSize(width: 44, height: 22)) {
+        if let image = renderNativeControls(control, size: NSSize(width: 38, height: 22)) {
             Image(decorative: image, scale: 2)
         } else {
             Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 20))
                 .foregroundStyle(isOn ? Palette.strong : Palette.muted)
-                .frame(width: 44, height: 22)
+                .frame(width: 38, height: 22)
         }
     }
 }
@@ -7165,110 +6674,12 @@ private struct SleepPermissionPrompt: View {
     }
 }
 
-private struct RateReadout: View {
-    let label: String
-    let value: String
-    let average: String
-    let symbol: String
-    let color: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 8, height: 8)
-                Text(label)
-                    .font(.brand(size: 10).weight(.bold))
-                    .tracking(0.7)
-                    .foregroundStyle(Palette.muted)
-            }
-            HStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.brand(size: 11, weight: .bold))
-                Text(value)
-                    .font(.brand(size: 17).weight(.bold))
-                    .monospacedDigit()
-            }
-            .foregroundStyle(Palette.ink)
-            Text("Śr. 5 s \(average)")
-                .font(.brand(size: 11))
-                .foregroundStyle(Palette.muted)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct SystemMetric: View {
-    let title: String
-    let value: String
-    let detail: String
-    let progress: Double
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Text(title)
-                    .font(.brand(size: 10).weight(.bold))
-                    .tracking(0.7)
-                    .foregroundStyle(Palette.muted)
-                Spacer()
-                Text(value)
-                    .font(.brand(size: 15).weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.ink)
-            }
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Palette.line.opacity(0.55))
-                    Capsule()
-                        .fill(Palette.metric)
-                        .frame(width: max(4, geometry.size.width * min(max(progress, 0), 1)))
-                }
-            }
-            .frame(height: 4)
-            Text(detail)
-                .font(.brand(size: 10.5))
-                .foregroundStyle(Palette.muted)
-                .monospacedDigit()
-        }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 7)
-        .frame(maxWidth: .infinity)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .stroke(Palette.line, lineWidth: 1)
-        }
-    }
-}
-
 private struct InstrumentDivider: View {
     var body: some View {
         Rectangle()
-            .fill(Palette.ink.opacity(0.39))
-            .frame(height: 0.6)
-            .padding(.horizontal, 14)
-    }
-}
-
-private struct InlineNavigationLabel: View {
-    let title: String
-    var backwards: Bool = false
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if backwards {
-                Image(systemName: "chevron.left")
-            }
-            Text(title)
-            if !backwards {
-                Image(systemName: "chevron.right")
-            }
-        }
-        .font(.brand(size: 9.5, weight: .bold))
-        .tracking(0.45)
+            .fill(Palette.line)
+            .frame(height: 0.5)
+            .allowsHitTesting(false)
     }
 }
 
@@ -7284,102 +6695,12 @@ private struct InlineActionButtonStyle: ButtonStyle {
 private struct PanelButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.brand(size: 10, weight: .semibold))
+            .font(.brand(size: 10.5, weight: .semibold))
             .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(
-                configuration.isPressed ? Palette.line : Palette.surface,
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .stroke(Palette.line, lineWidth: 0.5)
-            }
-    }
-}
-
-private struct PanelSwitchRow: View {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let isOn: Bool
-    let disabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 11) {
-                Image(systemName: symbol)
-                    .font(.brand(size: 14, weight: .semibold))
-                    .foregroundStyle(Palette.strong)
-                    .frame(width: 21)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.brand(size: 14).weight(.bold))
-                        .foregroundStyle(Palette.ink)
-                    Text(subtitle)
-                        .font(.brand(size: 11.5))
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-                MiniSwitch(isOn: isOn)
-            }
-            .padding(.horizontal, 18)
-            .frame(height: 51)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .opacity(disabled ? 0.55 : 1)
-    }
-}
-
-private struct MiniSwitch: View {
-    let isOn: Bool
-
-    var body: some View {
-        ZStack(alignment: isOn ? .trailing : .leading) {
-            Capsule()
-                .fill(isOn ? Palette.action : Palette.line)
-                .frame(width: 43, height: 25)
-            Circle()
-                .fill(Palette.surface)
-                .frame(width: 19, height: 19)
-                .padding(3)
-        }
-    }
-}
-
-private struct ConfigureSleepRow: View {
-    @ObservedObject var model: PulseModel
-
-    var body: some View {
-        HStack(spacing: 11) {
-            Image(systemName: "lock.shield")
-                .font(.brand(size: 14, weight: .semibold))
-                .foregroundStyle(Palette.strong)
-                .frame(width: 21)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Sterowanie sleep")
-                    .font(.brand(size: 14).weight(.bold))
-                    .foregroundStyle(Palette.ink)
-                Text("Wymaga jednej zgody administratora")
-                    .font(.brand(size: 11.5))
-                    .foregroundStyle(Palette.muted)
-            }
-            Spacer()
-            Button("Skonfiguruj") {
-                model.requestSleepConfiguration()
-            }
-            .buttonStyle(ActionButtonStyle())
-            .disabled(model.isWorking)
-        }
-        .padding(.horizontal, 18)
-        .frame(height: 51)
+            .padding(.horizontal, 9)
+            .frame(height: 25)
+            .background(configuration.isPressed ? Palette.line : Palette.surface,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 
@@ -7408,7 +6729,6 @@ private struct BannerView: View {
         .padding(12)
         .background(PulseTheme.selected.foundation, in: RoundedRectangle(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).stroke(Palette.line) }
-        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
     }
 }
 
@@ -7419,27 +6739,24 @@ private struct ActionButtonStyle: ButtonStyle {
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(Palette.soft, in: Capsule())
-            .overlay {
-                Capsule()
-                    .stroke(Palette.action.opacity(0.18), lineWidth: 0.5)
-            }
+            .background(Palette.soft, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
-private struct WeatherSourceButtonStyle: ButtonStyle {
+private struct RangeButtonStyle: ButtonStyle {
     let active: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.brand(size: 9.5, weight: .semibold))
+            .font(.brand(size: 10.5, weight: .semibold))
             .foregroundStyle(active ? Palette.strong : Palette.muted)
             .padding(.horizontal, 7)
-            .frame(height: 25)
+            .frame(height: 22)
             .background(
                 active ? Palette.soft : configuration.isPressed ? Palette.surface : Color.clear,
-                in: Capsule()
+                in: RoundedRectangle(cornerRadius: 5)
             )
+            .contentShape(Rectangle())
     }
 }
 
@@ -7584,9 +6901,11 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
             AppearanceDefaultsMigration.run()
         }
 
-        makeStatusItem()
-        makePopover()
-        connectModel()
+        if !RuntimeMode.isPreview {
+            makeStatusItem()
+            makePopover()
+            connectModel()
+        }
         model.start()
 
         if let cityArgument = CommandLine.arguments.first(where: { $0.hasPrefix("--preview-city=") }) {
@@ -7755,23 +7074,18 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     private func showPreviewWindow() {
         guard previewWindow == nil else { return }
         model.panelDidOpen()
-        let window = NSWindow(
-            contentRect: NSRect(
-                x: 0,
-                y: 0,
-                width: PanelLayout.width,
-                height: PanelLayout.height
-            ),
-            styleMask: [.titled, .closable, .fullSizeContentView],
+        let window = PreviewWindow(
+            contentRect: NSRect(origin: .zero, size: PanelLayout.popoverSize),
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
-        window.title = "Szlauch"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
+        window.title = "Szlauch · Podgląd"
+        window.isMovableByWindowBackground = true
         window.isOpaque = false
         window.backgroundColor = .clear
-        let hostingView = NSHostingView(rootView: SzlauchPanel(model: model))
+        let hostingView = NSHostingView(rootView: SzlauchPanel(model: model)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)))
         hostingView.appearance = NSAppearance(named: .darkAqua)
         window.contentView = hostingView
         window.center()
@@ -7781,6 +7095,20 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+
+private final class PreviewWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers == "w" {
+            NSApp.terminate(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
 
 private extension PulseModel {
     static func snapshotFixture(_ screen: String) -> PulseModel {
@@ -7925,7 +7253,85 @@ private func renderPanelSnapshots(to directory: String) throws {
     }
 }
 
+// Dispatch directly to an offscreen fixture, never to the user's desktop.
+@MainActor
+private func panelInteractionFailures() -> [String] {
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    var failures: [String] = []
+    let model = PulseModel.snapshotFixture("dashboard")
+    let window = PreviewWindow(
+        contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: PanelLayout.popoverSize),
+        styleMask: .borderless, backing: .buffered, defer: false
+    )
+    window.isMovableByWindowBackground = true
+    let host = NSHostingView(rootView: SzlauchPanel(model: model).transaction { $0.disablesAnimations = true })
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.orderOut(nil) }
+
+    func settle() {
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.08))
+    }
+    func click(_ x: CGFloat, _ y: CGFloat) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: x, y: PanelLayout.height - y), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+            ) else { failures.append("No mouse event"); return }
+            NSApp.sendEvent(event)
+            settle()
+        }
+        settle()
+    }
+    settle()
+    click(224, 52)
+    guard model.weatherDetailsShown else { return ["Cannot open forecast at 224,52"] }
+    for (x, y) in [(224, 52), (50, 124), (72, 207), (220, 339)] {
+        if !model.weatherDetailsShown { model.toggleWeatherDetails(); settle() }
+        click(CGFloat(x), CGFloat(y))
+        if !model.showsDashboard { failures.append("No forecast return at \(x),\(y)") }
+    }
+    if !model.weatherDetailsShown { model.toggleWeatherDetails(); settle() }
+    click(67, 286)
+    if !model.weatherDetailsShown { failures.append("Search field dismissed the forecast") }
+    if let editor = window.firstResponder as? NSTextView {
+        editor.insertText("Warszawa", replacementRange: editor.selectedRange())
+        if editor.string != "Warszawa" { failures.append("Cannot edit search field") }
+    } else {
+        failures.append("Cannot focus search field")
+    }
+    model.returnFromPassiveDetailTap()
+    settle()
+    click(202, 145)
+    guard model.trafficDetailsShown else { return failures + ["Cannot open traffic view"] }
+    click(84, 100)
+    guard model.trafficDetailsShown else { return failures + ["Range selection dismissed the chart"] }
+    click(175, 151)
+    guard model.showsDashboard else { return failures + ["Cannot dismiss traffic view"] }
+    click(88, 287)
+    guard model.systemDetailsShown else { return failures + ["Cannot open CPU view"] }
+    click(113, 141)
+    if model.processSort != .memory || !model.systemDetailsShown { failures.append("Cannot select memory") }
+    click(83, 207)
+    guard model.showsDashboard else { return failures + ["Cannot dismiss process view"] }
+    click(230, 250)
+    guard model.hotspotDetailsShown else { return failures + ["Cannot open hotspot history"] }
+    click(108, 132)
+    if !model.showsDashboard { failures.append("Cannot dismiss hotspot history") }
+    if window.frame.size != PanelLayout.popoverSize { failures.append("Unexpected window resize") }
+    return failures
+}
+
 BrandFonts.register()
+
+if CommandLine.arguments.contains("--self-test-panel") {
+    let failures = MainActor.assumeIsolated { panelInteractionFailures() }
+    failures.forEach { print($0) }
+    print(failures.isEmpty ? "Panel interactions passed" : "Panel interactions failed")
+    exit(failures.isEmpty ? 0 : 1)
+}
 
 if let index = CommandLine.arguments.firstIndex(of: "--snapshot") {
     guard CommandLine.arguments.indices.contains(index + 1) else { exit(2) }
@@ -8025,7 +7431,7 @@ if CommandLine.arguments.contains("--self-test-wifi-selection") {
 if CommandLine.arguments.contains("--self-test-navigation") {
     let failures = PulseModel.navigationSelfTestFailures()
     if failures.isEmpty {
-        print("Navigation self-test: OK (pasywny powrót, pogoda zachowana)")
+        print("Navigation self-test: OK (pasywny powrót, w tym z prognozy)")
         exit(EXIT_SUCCESS)
     }
     failures.forEach { FileHandle.standardError.write(Data("Navigation self-test: \($0)\n".utf8)) }

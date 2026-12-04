@@ -18,7 +18,7 @@ Aktualizacja z wcześniejszego prototypu `Pulse Bar` jednorazowo przenosi lokaln
 ## Funkcje
 
 - Dwie linie transferu w menu barze jak w iStat: upload u góry, download pod spodem, z ostatniej pełnej 1-sekundowej próbki; jednostka nie przeskakuje przy zmianie ruchu.
-- Natywny wygląd macOS 26 z Liquid Glass, dynamicznym kolorem akcentu oraz typografią Romie/Roobert (z systemowym fallbackiem).
+- Matowy panel 316 × 350 pkt bez refleksów i świecących obramowań. Wykresy korzystają z płaskich linii, a odczyty z cyfr o stałej szerokości.
 - Ciemny kontrast panelu pozostaje czytelny także przy jasnym trybie macOS;
   pierwsze uruchomienie zaczyna od 100% opacity, którą można później zmniejszyć
   pionowym gestem na nazwie `Szlauch`.
@@ -34,13 +34,13 @@ Aktualizacja z wcześniejszego prototypu `Pulse Bar` jednorazowo przenosi lokaln
 - Po kliknięciu nazwy Wi-Fi można raz ustawić osobisty hotspot telefonu i później przełączać się na niego jednym kliknięciem, bez ręcznego szukania go w Ustawieniach. Szlauch próbuje najpierw sieci zapamiętanej w macOS, a następnie wyszukuje wskazany SSID także jako ukryty. Przy ustawianiu skrótu Szlauch może podpowiedzieć nazwę aktywnego kosztownego Wi-Fi. Zapisuje ją dopiero po kliknięciu `Zapisz`.
 - Przy pierwszym otwarciu listy sieci aplikacja sama wywołuje systemową zgodę wymaganą przez macOS do odczytu nazw sieci, a gdy zgoda wymaga ręcznej zmiany, prowadzi bezpośrednio do `Usług lokalizacji`.
 - Kompaktowe użycie CPU i pamięci RAM; kliknięcie rozwija smukły wykres rdzeni oraz osiem procesów zużywających najwięcej CPU/RAM w czytelnej tabeli z zakładkami `Procesor` i `Pamięć`.
-- Na ekranie CPU/RAM nagłówek pokazuje aktualny transfer i skrót `WYKRES`. Na wykresie w tym samym miejscu znajdziesz CPU/RAM i skrót `PROCESY`.
-- Z widoku sieci, wykresu, procesów i historii hotspotu można wrócić klikając pasywne tło panelu albo jawne `WRÓĆ`; przyciski nadal wykonują swoje akcje. Pogoda pozostaje wyjątkiem: opis pogody ze strzałką rozwija prognozę, a temperatura i ikona pogody otwierają aplikację Pogoda.
+- W nagłówku szczegółów kliknij odczyt transferu, aby przejść z procesów do wykresu. Kliknięcie CPU/RAM na wykresie prowadzi z powrotem do procesów.
+- Kliknięcie dowolnego miejsca poza kontrolkami w prognozie, sieciach, transferze, procesach i historii hotspotu wraca do głównego ekranu. Działa też przycisk `Wróć`. W głównym panelu temperatura i ikona pogody uruchamiają systemową Pogodę; nazwa miasta i opis otwierają prognozę w Szlauchu.
 - Data według lokalnej strefy czasowej Maca jest widoczna w nagłówku obok nazwy aplikacji, również podczas pobierania prognozy. Pogoda domyślnie dla lokalizacji Maca, z możliwością wyszukania innej miejscowości; pasek pozostaje oszczędny i pokazuje transfer.
-- Zwarte rozwinięcie `PROGNOZA` z czterema kafelkami w skali `4 H`, `12 H` lub `24 H` (co 1, 3 lub 6 godzin), zmianą miejscowości i przejściem do aplikacji Pogoda.
-- Rozwinięcie pogody wykorzystuje wolne miejsce na jeden spokojny blok `WARUNKI`: temperaturę odczuwalną pokazuje tylko wtedy, gdy realnie różni się od bieżącej, a wiatr, porywy, opad i jakość powietrza dostają kolor wyłącznie przy wartości wartej uwagi.
-- Trzy darmowe źródła prognozy bez kluczy są zebrane w jednym mikro-menu `ŹRÓDŁO`: automatyczny wybór Open-Meteo, europejski model DWD ICON oraz niezależny MET Norway.
-- Wiersz `Hotspot` pokazuje pobieranie i wysyłanie na połączeniach oznaczonych przez macOS jako kosztowne. `7 DNI` rozwija spokojny przegląd ostatnich siedmiu dni z porównaniem dziennego pobierania; historia jest przechowywana lokalnie przez 31 dni. `Wyzeruj` rozpoczyna pomiar hotspotu od nowa i nie kasuje bilansu Maca.
+- Prognoza z czterema kolumnami w skali `4 H`, `12 H` lub `24 H` (co 1, 3 lub 6 godzin), zmianą miejscowości i powrotem do bieżącej lokalizacji.
+- Temperaturę odczuwalną widać tylko wtedy, gdy różni się od bieżącej o co najmniej 2°C. Kolor wyróżnia silny wiatr, większe opady i gorszą jakość powietrza.
+- Trzy darmowe źródła prognozy bez kluczy są zebrane w jednym menu `Model`: automatyczny wybór Open-Meteo, europejski model DWD ICON oraz niezależny MET Norway.
+- Wiersz `Hotspot` pokazuje pobieranie i wysyłanie na połączeniach oznaczonych przez macOS jako kosztowne. Kliknięcie wiersza rozwija historię ostatnich siedmiu dni z porównaniem dziennego pobierania; historia jest przechowywana lokalnie przez 31 dni. `Wyzeruj` rozpoczyna pomiar hotspotu od nowa i nie kasuje bilansu Maca.
 - Włączanie i wyłączanie własnego, zapamiętanego tunelu WireGuard jest jawnie opisane jako `VPN lokalny`: aktywne połączenie ma pierwszeństwo, przy jednym dostępnym tunelu wybór odbywa się automatycznie, a nazwa konkretnej osoby nie jest zaszyta w aplikacji.
 - Przełączenie systemowej blokady sleep: przed jednorazowym systemowym oknem hasła panel wyjaśnia, że hasło odbiera wyłącznie macOS, a nadawana zgoda pozwala tylko włączać i wyłączać blokadę uśpienia. Zgodę można później usunąć w menu zębatki.
 - Opcjonalne uruchamianie przy logowaniu.
@@ -103,11 +103,11 @@ prognozy wysyła lokalizację lub wybraną miejscowość do dostawcy pogody. Lok
 jest również wymagana przez macOS do wyświetlania nazw pobliskich sieci Wi-Fi.
 Szczegóły opisuje [PRIVACY.md](PRIVACY.md).
 
-Historia hotspotu nalicza dane wyłącznie wtedy, gdy `Szlauch.app` działa. Nie obejmuje ruchu telefonu ani innych urządzeń podpiętych do hotspotu. `Hotspot` oznacza połączenie zgłaszane przez macOS jako kosztowne, na przykład tethering telefonu; dzienne sumy można wyzerować z rozwinięcia `7 DNI`. Dla ciągłego pomiaru warto włączyć opcję uruchamiania przy logowaniu.
+Historia hotspotu nalicza dane wyłącznie wtedy, gdy `Szlauch.app` działa. Nie obejmuje ruchu telefonu ani innych urządzeń podpiętych do hotspotu. `Hotspot` oznacza połączenie zgłaszane przez macOS jako kosztowne, na przykład tethering telefonu; dzienne sumy można wyzerować z widoku historii hotspotu. Dla ciągłego pomiaru warto włączyć opcję uruchamiania przy logowaniu.
 
 Szybkie łączenie z telefonem zapisuje lokalnie tylko wskazaną nazwę sieci. Publiczne API macOS pozwala Szlauchowi przełączać się na dostępny albo już zapamiętany hotspot, ale nie udostępnia aplikacjom listy urządzeń `Instant Hotspot` pokazywanej przez systemowy panel Continuity. Jeżeli telefon nie nadaje sieci w danej chwili, trzeba najpierw włączyć `Hotspot osobisty` na telefonie.
 
-Bilans ruchu w szczegółach transferu sumuje aktywne fizyczne łącza Maca, na przykład równoczesne Wi-Fi i USB LAN, ale nie dodaje osobno wirtualnego interfejsu VPN, aby nie liczyć tych samych danych dwukrotnie. VPN skonfigurowany na routerze przechodzi przez zwykłe Wi-Fi lub Ethernet, więc jest objęty pomiarem. Rozbicie pokazuje wartości `Wi-Fi`, `Hotspot` i innych łączy, a znacznik `TERAZ` wskazuje kategorię aktualnie naliczaną.
+Bilans ruchu w szczegółach transferu sumuje aktywne fizyczne łącza Maca, na przykład równoczesne Wi-Fi i USB LAN, ale nie dodaje osobno wirtualnego interfejsu VPN, aby nie liczyć tych samych danych dwukrotnie. VPN skonfigurowany na routerze przechodzi przez zwykłe Wi-Fi lub Ethernet, więc jest objęty pomiarem. Rozbicie pokazuje wartości `Wi-Fi`, `Hotspot` i innych łączy, a kolorowa kropka wskazuje kategorię aktualnie naliczaną.
 
 Prognoza domyślnie pochodzi z automatycznego modelu Open-Meteo. W rozwinięciu można przełączyć dane na DWD ICON lub MET Norway bez rejestracji i klucza API. Jakość powietrza jest pobierana osobno z Open-Meteo Air Quality API i pokazuje europejski AQI oraz PM2.5. Systemowa aplikacja Pogoda jest szybkim dodatkowym widokiem lokalizacji, a nie źródłem odczytywanym bezpośrednio przez aplikację.
 
@@ -117,7 +117,7 @@ Przy pierwszym użyciu `Nie usypiaj` Szlauch prosi macOS o jednorazową zgodę a
 
 ## Typografia i testy
 
-Interfejs używa Romie i Roobert. Licencjonowane pliki OTF nie są dołączane do
+Panel używa Roobert i cyfr SF Rounded. Licencjonowane pliki OTF nie są dołączane do
 publicznego repozytorium. Właściciel licencji może umieścić
 `Romie-Regular.otf`, `Roobert-Regular.otf` i `Roobert-Bold.otf` w
 `.local/brand-fonts/` albo wskazać katalog przez `SZLAUCH_FONT_DIR`.
@@ -127,9 +127,12 @@ Build bez tych plików używa systemowych fontów macOS.
 ```bash
 SZLAUCH_REQUIRE_BRAND_FONTS=1 ./scripts/build-macos-app.sh
 zsh scripts/test-self.sh
+./Szlauch.app/Contents/MacOS/Szlauch --self-test-panel --preview-window
 ./Szlauch.app/Contents/MacOS/Szlauch --snapshot .local/screens
 ./Szlauch.app/Contents/MacOS/Szlauch --snapshot .local/native --native-controls
 ```
+
+Test `--self-test-panel` wysyła kliknięcia do własnego okna z danymi testowymi poza ekranem. Uruchom go w sesji graficznej macOS. Samo `--preview-window` otwiera okno podglądu bez drugiego licznika w pasku menu i bez zapisywania historii pomiarów. Zamknij je krzyżykiem albo skrótem Cmd+W.
 
 Build wydawniczy jest optymalizowany (`-O`). Do szybkiej lokalnej kontroli
 można ustawić `SZLAUCH_OPTIMIZATION=-Onone`.

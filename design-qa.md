@@ -1,3 +1,36 @@
+# Design QA: Szlauch 0.6.1 | Compact
+
+The owner's revised brief supersedes the earlier concept: replace the whole
+reflective treatment, shrink the physical window, let a second click on the
+forecast entry point return home, and preserve the preview alongside 0.5.0.
+
+Local comparison: `Szlauch-Oscylograf/ekrany/dashboard.png` (768 x 944)
+versus `Szlauch-Oscylograf-0.6.1/ekrany/dashboard.png` (632 x 700), both
+at 2x. The native viewport changed from 384 x 472 to 316 x 350 pt, a 39%
+area reduction. The window server confirmed a visible 316 x 350 preview
+on the MacBook Pro M2. No web viewport or CSS scaling.
+
+- Full view: the smaller Roobert header and two labeled SF Rounded rates
+  retain hierarchy without glows, gradients or outlines. Flat periwinkle
+  and coral lines use a common scale. Network rows and controls fit below.
+  The extreme KB/s fixture keeps the units visible and the long VPN
+  name can truncate with a tooltip. Native symbols and switches are used.
+- Focused evidence: `native/weather.png`, `native/traffic.png` and
+  `ekrany/processes.png` in the same 0.6.1 folder. Two passes corrected
+  a hidden model name, a clipped preview heading, the hit area of a range
+  control and inactive click locations in scrolling content. The new
+  return button sits behind the interactive content. Native offscreen tests
+  on host and laptop exercised forecast entry and four return positions,
+  text editing, graph, range, CPU, memory, process and hotspot navigation.
+- All 14 noninteractive suites and the bundled-font check passed. Captured
+  ten fixture screens using both renderers. Soft antialiasing on offscreen
+  AppKit captures remains expected. This preview does not validate live
+  network changes, VPN, sleep, Intel execution or production distribution.
+
+final result: passed
+
+---
+
 # Design QA: Szlauch 0.6.0 | Oscylograf
 
 Native dashboard, selected direction 2. Reviewed 2026-12-04. Reference and

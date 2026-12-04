@@ -1,6 +1,6 @@
 # Lore Index
 
-> Auto-generated on 2026-12-04 23:20. Do not edit manually.
+> Auto-generated on 2026-12-04 23:50. Do not edit manually.
 > Use `lore_generate-index` tool to regenerate.
 
 Quick reference for task dependencies, status, and ADR relationships.
@@ -9,7 +9,7 @@ Quick reference for task dependencies, status, and ADR relationships.
 
 | Active | Blocked | Backlog | Completed | ADRs |
 |:------:|:-------:|:-------:|:---------:|:----:|
-| 0 | 0 | 1 | 4 | 1 |
+| 0 | 0 | 1 | 5 | 1 |
 
 ## Dependency Graph
 
@@ -20,6 +20,7 @@ flowchart LR
         T0002["0002: Verify and publish the si..."]
         T0004["0004: Show the local date and i..."]
         T0005["0005: Audit the 0.5.0 dashboard..."]
+        T0006["0006: Compact matte panel and f..."]
     end
     subgraph Backlog
         T0003["0003: Complete native and cross..."]
@@ -42,6 +43,7 @@ flowchart LR
 | 0002 | [Verify and publish the signed 0.4 r...](lore/1-tasks/archive/0002_FEATURE_signed-release-acceptance/README.md) | FEATURE | completed | — | — | 0001 |
 | 0004 | [Show the local date and improve das...](lore/1-tasks/archive/0004_FEATURE_date-and-dashboard-flow.md) | FEATURE | completed | — | — | — |
 | 0005 | [Audit the 0.5.0 dashboard and corre...](lore/1-tasks/archive/0005_FEATURE_dashboard-audit.md) | FEATURE | completed | — | — | — |
+| 0006 | [Compact matte panel and forecast re...](lore/1-tasks/archive/0006_FEATURE_compact-panel/README.md) | FEATURE | completed | — | — | — |
 
 ## Architecture Decision Records
 
